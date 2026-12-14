@@ -158,13 +158,17 @@ public enum WorktreeError: Error, Equatable, LocalizedError {
     }
 }
 
-/// Folder names of ignored, rebuildable output and caches: removal may delete them without mention.
-private let rebuildable: Set<String> = [
+/// Names of ignored, rebuildable output and caches, wherever they sit in the path: removal may
+/// delete them without mention.
+private let rebuildableAnywhere: Set<String> = [
     "node_modules", ".next", ".nuxt", ".output", ".svelte-kit", ".turbo", ".cache", ".parcel-cache",
-    ".vite", ".angular", "dist", "build", ".build", "out", "target", "coverage", ".nyc_output",
-    "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".gradle", "DerivedData",
-    ".DS_Store", ".eslintcache", "tmp", ".tmp", "logs",
+    ".vite", ".angular", ".build", "coverage", ".nyc_output", "__pycache__", ".pytest_cache",
+    ".mypy_cache", ".ruff_cache", ".gradle", "DerivedData", ".DS_Store", ".eslintcache",
 ]
+
+/// Generic names, rebuildable only when the ignored entry is that folder itself: a file under
+/// `tmp/` that git lists on its own (a database dump, say) is still named.
+private let rebuildableEntry: Set<String> = ["dist", "build", "out", "target", "tmp", ".tmp", "logs"]
 
 /// Ignored entries (`!! path`) of `git status --porcelain --ignored` that are not rebuildable output.
 public func preciousIgnored(_ porcelain: String) -> [String] {
@@ -173,7 +177,8 @@ public func preciousIgnored(_ porcelain: String) -> [String] {
         var path = String(line.dropFirst(3))
         if path.hasPrefix("\""), path.hasSuffix("\""), path.count >= 2 { path = String(path.dropFirst().dropLast()) }
         let parts = path.split(separator: "/").map(String.init)
-        if parts.contains(where: { rebuildable.contains($0) }) { return nil }
+        if parts.contains(where: { rebuildableAnywhere.contains($0) }) { return nil }
+        if let last = parts.last, rebuildableEntry.contains(last) { return nil }
         if let last = parts.last, last.hasSuffix(".log") || last.hasSuffix(".tsbuildinfo") { return nil }
         return path
     }
@@ -218,7 +223,9 @@ private let gitTimeout: TimeInterval = 15
 /// Runs git in `dir` for reading. `--no-optional-locks`: the scan must not take `index.lock`
 /// and make the user's own git commands fail meanwhile.
 private func git(_ runner: CommandRunning, _ dir: URL, _ args: [String]) async throws -> CommandResult {
-    try await runner.run("git", ["--no-optional-locks", "-C", dir.path] + args, timeout: gitTimeout)
+    // core.quotePath=false: names with accents come out as text, not octal escapes.
+    try await runner.run("git", ["--no-optional-locks", "-c", "core.quotePath=false", "-C", dir.path] + args,
+                         timeout: gitTimeout)
 }
 
 private func gitOK(_ runner: CommandRunning, _ dir: URL, _ args: [String]) async throws -> String {
@@ -285,7 +292,9 @@ func worktreeStatus(_ ref: WorktreeRef, repo: URL, defaultBranch: String?, runne
     let url = URL(fileURLWithPath: ref.path, isDirectory: true)
     // Explicit flags: config such as status.showUntrackedFiles=no must not hide changes.
     let porcelain = try await gitOK(runner, url, ["status", "--porcelain", "--untracked-files=all",
-                                                  "--ignore-submodules=none", "--ignored=traditional"])
+                                                  "--ignore-submodules=none", "--ignored=matching"])
+    // --ignored=matching lists an ignored folder as one line; =traditional with -uall lists every
+    // file in it (300k lines for a big node_modules) and can pass the timeout.
     let lines = porcelain.split(separator: "\n", omittingEmptySubsequences: true)
     let changes = lines.filter { !$0.hasPrefix("!! ") }.count
     let ignoredKept = preciousIgnored(porcelain)
@@ -417,7 +426,8 @@ public func removeWorktree(_ entry: WorktreeEntry, runner: CommandRunning) async
     let status = try await worktreeStatus(ref, repo: entry.mainRepo, defaultBranch: nil, runner: runner, lookUpPR: false)
     if let reason = status.blockReason { throw WorktreeError.notRemovable(reason) }
     // A write: runs without --no-optional-locks.
-    let r = try await runner.run("git", ["-C", entry.mainRepo.path, "worktree", "remove", target], timeout: 120)
+    // Long timeout: a kill mid-delete would leave a half-removed worktree.
+    let r = try await runner.run("git", ["-C", entry.mainRepo.path, "worktree", "remove", target], timeout: 1800)
     guard r.exitCode == 0 else {
         let text = trimmed(r.stderr)
         throw WorktreeError.gitFailed(text.isEmpty ? "git worktree remove failed" : text)

@@ -129,9 +129,11 @@ private func makeRepoWithWorktree() throws -> (base: URL, repo: URL, wt: URL) {
         !! "my notes.md"
         !! dist/
         !! npm-debug.log
+        !! tmp/
+        !! tmp/dump.sql
         ?? new.txt
         """
-        #expect(preciousIgnored(text) == [".env", "data/dev.sqlite", "my notes.md"])
+        #expect(preciousIgnored(text) == [".env", "data/dev.sqlite", "my notes.md", "tmp/dump.sql"])
     }
 
     @Test func hiddenFlagsCountAssumeUnchangedAndSkipWorktree() {
@@ -338,6 +340,21 @@ private func makeRepoWithWorktree() throws -> (base: URL, repo: URL, wt: URL) {
         #expect(e.url.path == wt.path)
         #expect(e.status.error == "Timed out after 15 s")
         #expect(!e.status.canRemove)
+    }
+
+    @Test func bigIgnoredFolderIsOneLineAndFast() async throws {
+        let (base, _, wt) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        for i in 0..<3000 {
+            try write(wt.appending(path: "node_modules/p\(i % 50)/f\(i).js"), "x")
+        }
+        try write(wt.appending(path: "café notes.md"), "n")
+        let started = Date()
+        let e = try #require(try await scanWorktrees(base: base, runner: runner).first)
+        #expect(Date().timeIntervalSince(started) < 10)
+        #expect(e.status.error == nil)
+        #expect(e.status.changes == 1)  // the untracked note, named as text
+        #expect(e.status.ignoredKept.isEmpty)
     }
 }
 
