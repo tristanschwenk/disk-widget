@@ -21,7 +21,7 @@ struct NodeModulesSectionView: View {
                 if !model.scanning { Text("Not scanned yet").foregroundStyle(.secondary) }
             case .failure(let error)?:
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(error.localizedDescription).font(.callout).foregroundStyle(.red)
+                    NoticeText(text: error.localizedDescription, font: .callout, lineLimit: nil)
                     Button("Open Privacy settings") { NSWorkspace.shared.open(Self.privacyURL) }
                 }
             case .success(let entries)?:
@@ -86,7 +86,7 @@ struct NodeModulesSectionView: View {
                     }
                 }
                 if let error = model.nodeModulesErrors[entry.url] {
-                    Text(error).font(.caption).foregroundStyle(.red).lineLimit(3)
+                    NoticeText(text: error)
                 }
             }
         }

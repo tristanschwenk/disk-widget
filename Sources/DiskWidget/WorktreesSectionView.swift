@@ -17,7 +17,7 @@ struct WorktreesSectionView: View {
             case nil:
                 EmptyView()
             case .failure(let error)?:
-                Text(error.localizedDescription).font(.callout).foregroundStyle(.red)
+                NoticeText(text: error.localizedDescription, font: .callout, lineLimit: nil)
             case .success(let entries)?:
                 if entries.isEmpty && !model.scanningWorktrees {
                     Text("No worktrees").foregroundStyle(.secondary)
@@ -69,9 +69,12 @@ struct WorktreesSectionView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(entry.name).lineLimit(1).truncationMode(.middle)
                         Text(details(entry)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        Text(entry.status.summary.joined(separator: " · "))
-                            .font(.caption)
-                            .foregroundStyle(entry.status.canRemove ? Color.secondary : Color.orange)
+                        if entry.status.canRemove {
+                            Text(entry.status.summary.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            NoticeText(text: entry.status.summary.joined(separator: " · "), kind: .warning, lineLimit: 2)
+                        }
                         if !entry.status.ignoredKept.isEmpty {
                             Text("ignored files: \(entry.status.ignoredKept.prefix(3).joined(separator: ", "))\(entry.status.ignoredKept.count > 3 ? "…" : "")")
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
@@ -91,7 +94,7 @@ struct WorktreesSectionView: View {
                     }
                 }
                 if let error = model.worktreeErrors[entry.id] {
-                    Text(error).font(.caption).foregroundStyle(.red).lineLimit(3)
+                    NoticeText(text: error)
                 }
             }
         }

@@ -62,7 +62,7 @@ struct CacheSectionView: View {
         case .done(let freed):
             Text("freed ≈ \(formatBytes(freed))").foregroundStyle(.green)
         case .failed(let message):
-            Text(message).foregroundStyle(.red).lineLimit(2).font(.caption)
+            NoticeText(text: message, lineLimit: 2)
             Button("Retry") { model.confirming = action }
         }
     }

@@ -38,7 +38,7 @@ struct ImagesSectionView: View {
                     trailing(image)
                 }
                 if let error = model.imageErrors[image.rowID] {
-                    Text(error).font(.caption).foregroundStyle(.red).lineLimit(3)
+                    NoticeText(text: error)
                 }
             }
         }

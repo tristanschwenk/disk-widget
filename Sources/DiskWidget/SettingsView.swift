@@ -140,7 +140,7 @@ struct SettingsView: View {
             )
             Toggle("Open at login", isOn: Binding(get: { settings.openAtLogin }, set: { settings.setOpenAtLogin($0) }))
             if let error = settings.loginError {
-                Text(error).font(.callout).foregroundStyle(.red)
+                NoticeText(text: error, font: .callout, lineLimit: nil)
             }
         }
         .padding(20)
