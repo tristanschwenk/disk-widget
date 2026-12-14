@@ -9,7 +9,7 @@ struct DiskWidgetApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PanelPlaceholder(model: model)
+            PanelView(model: model)
         } label: {
             MenuBarLabel(disk: model.disk, level: model.level)
         }
@@ -46,20 +46,5 @@ struct MenuBarLabel: View {
         let image = renderer.nsImage ?? NSImage()
         image.isTemplate = false
         return image
-    }
-}
-
-/// Minimal panel until the real one is built.
-struct PanelPlaceholder: View {
-    let model: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let disk = model.disk {
-                Text("\(formatBytes(disk.free)) free of \(formatBytes(disk.total))")
-            }
-            Button("Quit") { NSApplication.shared.terminate(nil) }
-        }
-        .padding(12)
     }
 }

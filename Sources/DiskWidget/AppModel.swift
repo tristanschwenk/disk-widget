@@ -7,8 +7,22 @@ final class AppModel {
     var disk: DiskSpace?
     var level: SpaceLevel = .normal
 
+    enum RowState {
+        case measuring, ready(Int64?), running, done(freed: Int64), failed(String)
+    }
+
+    var cacheRows: [CacheAction: RowState] = [:]
+    var docker: DockerStatus = .running
+    /// The action awaiting the user's confirmation; drives the confirmation dialog.
+    var confirming: CacheAction?
+
     @ObservationIgnored private var alert = LowSpaceAlert()
     @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private let home = FileManager.default.homeDirectoryForCurrentUser
+    @ObservationIgnored private lazy var runner = ProcessRunner(searchPath: toolSearchPath(home: home))
+    @ObservationIgnored private let locks = ToolLocks()
+    @ObservationIgnored private var lastMeasured: Date?
+    @ObservationIgnored private let measureInterval: TimeInterval = 60
 
     init() {
         Notifier.requestAuthorization()
@@ -27,6 +41,57 @@ final class AppModel {
         level = spaceLevel(free: space.free, warningBelow: warning, criticalBelow: critical)
         if alert.shouldNotify(free: space.free, criticalBelow: critical) {
             Notifier.lowSpace(free: space.free)
+        }
+    }
+
+    /// Measures every cache in the background, at most once every 60 seconds.
+    func panelOpened() {
+        refreshDisk()
+        if let last = lastMeasured, Date().timeIntervalSince(last) < measureInterval { return }
+        lastMeasured = Date()
+        let runner = self.runner
+        let home = self.home
+        for action in CacheAction.allCases where cacheRows[action] == nil {
+            cacheRows[action] = .measuring // an existing value stays on screen while it is measured again
+        }
+        Task.detached { [weak self] in
+            let status = await dockerStatus(runner: runner)
+            await self?.setDocker(status)
+            await withTaskGroup(of: (CacheAction, Int64?).self) { group in
+                for action in CacheAction.allCases {
+                    group.addTask { (action, await measure(action, runner: runner, home: home)) }
+                }
+                for await (action, size) in group {
+                    await self?.measured(action, size)
+                }
+            }
+        }
+    }
+
+    private func setDocker(_ status: DockerStatus) { docker = status }
+
+    private func measured(_ action: CacheAction, _ size: Int64?) {
+        if case .running? = cacheRows[action] { return }
+        cacheRows[action] = .ready(size)
+    }
+
+    func runClean(_ action: CacheAction) {
+        var before: Int64 = 0
+        if case .ready(let size)? = cacheRows[action], let size { before = size }
+        cacheRows[action] = .running
+        let runner = self.runner
+        let home = self.home
+        let locks = self.locks
+        Task { [weak self] in
+            do {
+                try await locks.run(tool: action.tool) {
+                    try await clean(action, runner: runner, home: home)
+                }
+                self?.cacheRows[action] = .done(freed: before)
+                self?.refreshDisk()
+            } catch {
+                self?.cacheRows[action] = .failed(error.localizedDescription)
+            }
         }
     }
 }
