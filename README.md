@@ -154,3 +154,7 @@ The script checks that `main` is clean and pushed, runs the tests, builds a univ
   Then clear the module cache (`rm -rf ~/Library/Caches/org.swift.swiftpm .build`) and build again.
 - **The label shows a different number than Finder**: Finder counts "purgeable" space (local Time Machine snapshots, iCloud caches) as free. Disk Widget shows the space available for important usage, which is close to what `df -h /` reports.
 - **The Docker section says Docker is not running**: start Docker Desktop or OrbStack, then reopen the panel.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Disk Widget deletes files you choose; it comes with no warranty.
