@@ -33,16 +33,14 @@ struct CacheSectionView: View {
         }
     }
 
-    private func row(_ action: CacheAction) -> some View {
-        HStack {
-            if model.confirming == action {
-                Text("Clean \(action.title)? This removes about \(formatBytes(size(of: action)))."
-                ).font(.callout)
-                Spacer()
-                Button("Cancel") { model.confirming = nil }
-                Button("Clean", role: .destructive) { model.runClean(action) }
-                    .tint(.red)
-            } else {
+    @ViewBuilder private func row(_ action: CacheAction) -> some View {
+        if model.confirming == action {
+            ConfirmRow(text: "Clean \(action.title)? This removes about \(formatBytes(size(of: action))).",
+                       confirmTitle: "Clean",
+                       onCancel: { model.confirming = nil },
+                       onConfirm: { model.runClean(action) })
+        } else {
+            HStack {
                 Text(action.title)
                 Spacer()
                 trailing(action)

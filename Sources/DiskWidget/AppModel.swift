@@ -1,3 +1,4 @@
+import AppKit
 import DiskWidgetCore
 import Foundation
 import Observation
@@ -17,6 +18,25 @@ final class AppModel {
     var confirming: CacheAction?
     /// Last size measured per action, kept through running and failed states so a retry still knows it.
     var lastSize: [CacheAction: Int64] = [:]
+
+    var images: [DockerImage] = []
+    var confirmingImage: String?
+    var deletingImages: Set<String> = []
+    var imageErrors: [String: String] = [:]
+    /// nil until the first scan.
+    var nodeModules: Result<[NodeModulesEntry], Error>?
+    var scanning = false
+    var confirmingNodeModules: URL?
+    var deletingNodeModules: Set<URL> = []
+    var nodeModulesErrors: [URL: String] = [:]
+    /// The panel's own window, so key-window notifications of other windows are ignored.
+    @ObservationIgnored var panelWindow: NSWindow?
+
+    @ObservationIgnored private var scanTask: Task<Void, Never>?
+    @ObservationIgnored private var scanCancel: CancelFlag?
+    @ObservationIgnored private var scanGeneration = 0
+    @ObservationIgnored private var scannedBase: String?
+    @ObservationIgnored private var imagesGeneration = 0
 
     @ObservationIgnored private var alert = LowSpaceAlert()
     @ObservationIgnored private var timer: Timer?
@@ -48,9 +68,24 @@ final class AppModel {
         }
     }
 
+    /// Drops every open confirmation; called when the panel appears.
+    func clearConfirmations() {
+        confirming = nil
+        confirmingImage = nil
+        confirmingNodeModules = nil
+    }
+
+    var baseFolderURL: URL {
+        let path = UserDefaults.standard.string(forKey: SettingsKey.baseFolder) ?? SettingsKey.defaultBaseFolder
+        let expanded = (path as NSString).expandingTildeInPath
+        return URL(fileURLWithPath: expanded.isEmpty ? SettingsKey.defaultBaseFolder : expanded, isDirectory: true)
+    }
+
     /// Measures every cache in the background, at most once every 60 seconds.
     func panelOpened() {
         refreshDisk()
+        // The first scan runs once; later openings reuse it unless the base folder changed.
+        if !scanning, nodeModules == nil || scannedBase != baseFolderURL.path { rescan() }
         if let last = lastMeasured, Date().timeIntervalSince(last) < measureInterval { return }
         lastMeasured = Date()
         let runner = self.runner
@@ -70,7 +105,113 @@ final class AppModel {
                     await self?.measured(action, size, started: started[action] ?? 0)
                 }
             }
+            if status == .running { await self?.loadImages() }
         }
+    }
+
+    // MARK: Docker images
+
+    func loadImages() async {
+        imagesGeneration += 1
+        let mine = imagesGeneration
+        let runner = self.runner
+        let locks = self.locks
+        let loaded: [DockerImage]? = await locks.run(tool: "docker") {
+            guard let dfv = try? await runner.run("docker", ["system", "df", "-v", "--format", "{{json .}}"], timeout: 30),
+                  dfv.exitCode == 0,
+                  let ps = try? await runner.run("docker", ["ps", "-a", "--no-trunc", "--format", "{{json .}}"], timeout: 30),
+                  ps.exitCode == 0 else { return nil }
+            return parseDockerImages(dfVerbose: dfv.stdout, psAll: ps.stdout)
+        }
+        guard mine == imagesGeneration, let loaded else { return }
+        images = loaded.sorted { $0.uniqueSize > $1.uniqueSize }
+    }
+
+    func deleteImage(_ id: String) {
+        confirmingImage = nil
+        imageErrors[id] = nil
+        deletingImages.insert(id)
+        let runner = self.runner
+        let locks = self.locks
+        Task { [weak self] in
+            do {
+                try await locks.run(tool: "docker") {
+                    let r = try await runner.run("docker", ["image", "rm", id], timeout: 600)
+                    if r.exitCode != 0 {
+                        let text = r.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                        throw ImageDeleteError(message: text.isEmpty ? "docker image rm failed" : text)
+                    }
+                }
+                self?.deletingImages.remove(id)
+                await self?.loadImages()
+                self?.refreshDisk()
+            } catch {
+                self?.deletingImages.remove(id)
+                self?.imageErrors[id] = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: node_modules
+
+    /// Cancels a running scan and starts a new one, off the main actor at utility priority.
+    func rescan() {
+        scanCancel?.cancel()
+        scanTask?.cancel()
+        scanGeneration += 1
+        let mine = scanGeneration
+        let base = baseFolderURL
+        scannedBase = base.path
+        scanning = true
+        let flag = CancelFlag()
+        scanCancel = flag
+        scanTask = Task.detached(priority: .utility) { [weak self] in
+            let result: Result<[NodeModulesEntry], Error>
+            do {
+                result = .success(try scanNodeModules(base: base, shouldContinue: { !flag.isCancelled }))
+            } catch {
+                result = .failure(error)
+            }
+            if flag.isCancelled { return }
+            await self?.scanFinished(result, generation: mine)
+        }
+    }
+
+    private func scanFinished(_ result: Result<[NodeModulesEntry], Error>, generation: Int) {
+        guard generation == scanGeneration else { return }
+        nodeModules = result
+        scanning = false
+    }
+
+    func deleteNodeModules(_ entry: NodeModulesEntry) {
+        confirmingNodeModules = nil
+        nodeModulesErrors[entry.url] = nil
+        deletingNodeModules.insert(entry.url)
+        let base = baseFolderURL
+        let url = entry.url
+        Task.detached(priority: .utility) { [weak self] in
+            var failure: String?
+            do {
+                try DiskWidgetCore.deleteNodeModules(url, base: base)
+            } catch DeleteError.alreadyGone {
+                // The folder is already gone: the row just disappears.
+            } catch {
+                failure = error.localizedDescription
+            }
+            await self?.nodeModulesDeleted(url, failure: failure)
+        }
+    }
+
+    private func nodeModulesDeleted(_ url: URL, failure: String?) {
+        deletingNodeModules.remove(url)
+        if let failure {
+            nodeModulesErrors[url] = failure
+            return
+        }
+        if case .success(let list)? = nodeModules {
+            nodeModules = .success(list.filter { $0.url != url })
+        }
+        refreshDisk()
     }
 
     private func setDocker(_ status: DockerStatus) { docker = status }
@@ -102,4 +243,17 @@ final class AppModel {
             }
         }
     }
+}
+
+/// Thread-safe cancel flag read from scan worker threads, where `Task.isCancelled` is not visible.
+final class CancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
+    func cancel() { lock.lock(); cancelled = true; lock.unlock() }
+}
+
+struct ImageDeleteError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
 }

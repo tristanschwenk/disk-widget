@@ -10,9 +10,13 @@ struct PanelView: View {
             header.padding(12)
             Divider()
             ScrollView {
-                CacheSectionView(model: model)
-                    .padding(12)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 16) {
+                    CacheSectionView(model: model)
+                    if model.docker == .running { ImagesSectionView(model: model) }
+                    NodeModulesSectionView(model: model)
+                }
+                .padding(12)
+                .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             // The gear button for settings arrives with Task 10.
@@ -24,10 +28,14 @@ struct PanelView: View {
         }
         .frame(width: 380)
         .frame(maxHeight: 600)
-        .onAppear { model.panelOpened() }
+        .background(WindowAccessor { model.panelWindow = $0 })
+        .onAppear {
+            model.clearConfirmations()
+            model.panelOpened()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             // .onAppear may fire only once in .window style; the throttle makes a double call harmless.
-            if note.object is NSWindow { model.panelOpened() }
+            if let window = note.object as? NSWindow, window === model.panelWindow { model.panelOpened() }
         }
     }
 
@@ -50,5 +58,20 @@ struct PanelView: View {
                 Text("Disk space unavailable").font(.headline)
             }
         }
+    }
+}
+
+/// Reports the window that hosts the view.
+struct WindowAccessor: NSViewRepresentable {
+    let onWindow: (NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { [weak view] in onWindow(view?.window) }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async { [weak view] in onWindow(view?.window) }
     }
 }
