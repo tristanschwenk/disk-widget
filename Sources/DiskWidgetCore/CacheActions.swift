@@ -75,7 +75,8 @@ public func measure(_ action: CacheAction, runner: CommandRunning, home: URL) as
     case .yarn:
         return await printedFolderBytes(runner, "yarn", ["cache", "dir"])
     case .pnpm:
-        return await printedFolderBytes(runner, "pnpm", ["store", "path"])
+        // Store files linked into projects are not freed by `store prune`: count only the unlinked ones.
+        return await printedFolderBytes(runner, "pnpm", ["store", "path"], freeableOnly: true)
     case .homebrew:
         return await printedFolderBytes(runner, "brew", ["--cache"])
     case .dockerBuildCache, .dockerStoppedContainers:
@@ -103,18 +104,18 @@ public func clean(_ action: CacheAction, runner: CommandRunning, home: URL) asyn
     }
 }
 
-private func folderBytes(_ url: URL) -> Int64? {
+private func folderBytes(_ url: URL, freeableOnly: Bool = false) -> Int64? {
     var isDir: ObjCBool = false
     guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { return nil }
     let size = measureFolder(url)
-    return size.freeable + size.linked
+    return freeableOnly ? size.freeable : size.freeable + size.linked
 }
 
-private func printedFolderBytes(_ runner: CommandRunning, _ tool: String, _ args: [String]) async -> Int64? {
+private func printedFolderBytes(_ runner: CommandRunning, _ tool: String, _ args: [String], freeableOnly: Bool = false) async -> Int64? {
     guard let out = await commandOutput(runner, args, tool: tool) else { return nil }
     let path = out.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !path.isEmpty else { return nil }
-    return folderBytes(URL(fileURLWithPath: path))
+    return folderBytes(URL(fileURLWithPath: path), freeableOnly: freeableOnly)
 }
 
 private func commandOutput(_ runner: CommandRunning, _ args: [String], tool: String = "docker") async -> String? {

@@ -98,6 +98,21 @@ struct CacheActionsTests {
         }
     }
 
+    @Test func measurePnpmCountsOnlyUnlinkedFiles() async throws {
+        let home = try tempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let dir = home.appendingPathComponent("store")
+        try write(50_000, to: dir.appendingPathComponent("free"))
+        let linkedFile = dir.appendingPathComponent("linked")
+        try write(200_000, to: linkedFile)
+        try FileManager.default.linkItem(at: linkedFile, to: home.appendingPathComponent("project-link"))
+        let runner = FakeRunner { _, _ in ok(dir.path + "\n") }
+        let pnpm = await measure(.pnpm, runner: runner, home: home) ?? 0
+        let yarn = await measure(.yarn, runner: runner, home: home) ?? 0
+        #expect(pnpm >= 50_000 && pnpm < 200_000)
+        #expect(yarn >= 250_000)
+    }
+
     @Test func measureXcode() async throws {
         let home = try tempHome()
         defer { try? FileManager.default.removeItem(at: home) }

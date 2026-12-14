@@ -35,7 +35,15 @@ public func validateNodeModulesPath(_ url: URL, base: URL) throws {
 /// The path removed is the resolved one that was checked, not the path as given.
 public func deleteNodeModules(_ url: URL, base: URL) throws {
     let target = try checkedNodeModulesPath(url, base: base)
-    try FileManager.default.removeItem(at: target)
+    do {
+        try FileManager.default.removeItem(at: target)
+    } catch let error as CocoaError where error.code == .fileNoSuchFile {
+        throw DeleteError.alreadyGone
+    } catch let error as POSIXError where error.code == .ENOENT {
+        throw DeleteError.alreadyGone
+    } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT) {
+        throw DeleteError.alreadyGone
+    }
 }
 
 /// Returns the resolved target path once every check passed.

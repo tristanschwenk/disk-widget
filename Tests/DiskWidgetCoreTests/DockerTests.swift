@@ -26,6 +26,9 @@ struct DockerTests {
         #expect(parseDockerSize("garbage") == nil)
         #expect(parseDockerSize("") == nil)
         #expect(parseDockerSize("12XB") == nil)
+        #expect(parseDockerSize("infGB") == nil)
+        #expect(parseDockerSize("nanMB") == nil)
+        #expect(parseDockerSize("1e30GB") == nil)
     }
 
     @Test func parsesSystemDF() throws {
@@ -82,6 +85,18 @@ struct DockerTests {
         #expect(repo.count == 2)
         for r in repo { #expect(r.inUseBy.sorted() == ["one", "three", "two"]) }
         #expect(images.first { $0.repository == "other" }?.inUseBy == [])
+    }
+
+    @Test func rowIDsAreUniquePerTagAndRemoveArgument() {
+        let id = "sha256:" + String(repeating: "cd34", count: 16)
+        let images = parseDockerImages(
+            dfVerbose: df([(id, "repo", "1.0"), (id, "repo", "latest"), (id, "<none>", "<none>")]), psAll: "")
+        #expect(Set(images.map(\.rowID)).count == 3)
+        #expect(images.allSatisfy { $0.id == id })
+        let tagged = images.first { $0.tag == "1.0" }!
+        #expect(removeArgument(for: tagged) == "repo:1.0")
+        let none = images.first { $0.repository == "<none>" }!
+        #expect(removeArgument(for: none) == id)
     }
 
     @Test func notRunningStatus() async {

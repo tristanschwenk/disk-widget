@@ -3,12 +3,17 @@ import Foundation
 import UserNotifications
 
 enum Notifier {
+    /// UNUserNotificationCenter crashes without an app bundle (`swift run`): everything is a no-op then.
+    private static var available: Bool { Bundle.main.bundleIdentifier != nil }
+
     /// Asks once at launch. Any failure is ignored: the label still works without notifications.
     static func requestAuthorization() {
+        guard available else { return }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
     }
 
     static func lowSpace(free: Int64) {
+        guard available else { return }
         let content = UNMutableNotificationContent()
         content.title = "Disk almost full"
         content.body = "\(formatBytes(free)) free"

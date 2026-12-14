@@ -23,8 +23,10 @@ public func parseDockerSize(_ s: String) -> Int64? {
     ]
     for (suffix, factor) in units where head.hasSuffix(suffix) {
         let number = String(head.dropLast(suffix.count))
-        guard let value = Double(number), value >= 0 else { return nil }
-        return Int64((value * factor).rounded())
+        guard let value = Double(number), value.isFinite, value >= 0 else { return nil }
+        let bytes = (value * factor).rounded()
+        guard bytes.isFinite, bytes < 9.2e18 else { return nil }
+        return Int64(bytes)
     }
     return nil
 }
@@ -59,12 +61,22 @@ public func parseDockerDF(_ jsonLines: String) -> DockerDF {
     return DockerDF(buildCacheReclaimable: cache, containersReclaimable: containers)
 }
 
-public struct DockerImage: Identifiable, Equatable {
+public struct DockerImage: Equatable {
     public let id: String
     public let repository: String
     public let tag: String
     public let uniqueSize: Int64
     public var inUseBy: [String]
+
+    /// Stable identity of a row: several tags can share one image ID.
+    public var rowID: String { "\(id)|\(repository)|\(tag)" }
+}
+
+/// The argument for `docker image rm`: `repository:tag` for a tagged row (removes only that tag),
+/// the image ID for an untagged row. Never used with --force.
+public func removeArgument(for image: DockerImage) -> String {
+    let untagged = image.repository.isEmpty || image.repository == "<none>" || image.tag.isEmpty || image.tag == "<none>"
+    return untagged ? image.id : "\(image.repository):\(image.tag)"
 }
 
 private struct VerboseDF: Decodable {

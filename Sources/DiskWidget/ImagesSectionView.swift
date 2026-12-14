@@ -18,17 +18,17 @@ struct ImagesSectionView: View {
             if model.images.isEmpty {
                 Text("No images").foregroundStyle(.secondary)
             }
-            ForEach(model.images) { row($0) }
+            ForEach(model.images, id: \.rowID) { row($0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private func row(_ image: DockerImage) -> some View {
-        if model.confirmingImage == image.id {
+        if model.confirmingImage == image.rowID {
             ConfirmRow(text: "Delete image \(name(image)) (\(formatBytes(image.uniqueSize)))?",
                        confirmTitle: "Delete",
                        onCancel: { model.confirmingImage = nil },
-                       onConfirm: { model.deleteImage(image.id) })
+                       onConfirm: { model.deleteImage(image) })
         } else {
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
@@ -37,7 +37,7 @@ struct ImagesSectionView: View {
                     Text(formatBytes(image.uniqueSize)).foregroundStyle(.secondary)
                     trailing(image)
                 }
-                if let error = model.imageErrors[image.id] {
+                if let error = model.imageErrors[image.rowID] {
                     Text(error).font(.caption).foregroundStyle(.red).lineLimit(3)
                 }
             }
@@ -45,13 +45,13 @@ struct ImagesSectionView: View {
     }
 
     @ViewBuilder private func trailing(_ image: DockerImage) -> some View {
-        if model.deletingImages.contains(image.id) {
+        if model.deletingImages.contains(image.rowID) {
             ProgressView().controlSize(.small)
         } else if !image.inUseBy.isEmpty {
             Text("in use by \(image.inUseBy.joined(separator: ", "))")
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         } else {
-            Button { model.confirmingImage = image.id } label: { Image(systemName: "trash") }
+            Button { model.confirmingImage = image.rowID } label: { Image(systemName: "trash") }
                 .buttonStyle(.borderless)
                 .help("Delete image")
         }

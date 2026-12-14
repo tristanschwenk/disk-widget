@@ -60,16 +60,18 @@ final class AppModel {
     func rescheduleTimer() {
         timer?.invalidate()
         let seconds = max(1, SettingsKey.int(SettingsKey.refreshSeconds, default: SettingsKey.defaultRefreshSeconds))
-        timer = Timer.scheduledTimer(withTimeInterval: TimeInterval(seconds), repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: TimeInterval(seconds), repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshDisk() }
         }
+        t.tolerance = TimeInterval(seconds) / 5
+        timer = t
     }
 
     func refreshDisk() {
         guard let space = try? readDiskSpace() else { return }
         let warning = Int64(SettingsKey.int(SettingsKey.warningGB, default: SettingsKey.defaultWarningGB)) * SettingsKey.bytesPerGB
         let critical = Int64(SettingsKey.int(SettingsKey.criticalGB, default: SettingsKey.defaultCriticalGB)) * SettingsKey.bytesPerGB
-        disk = space
+        if disk != space { disk = space }
         level = spaceLevel(free: space.free, warningBelow: warning, criticalBelow: critical)
         if alert.shouldNotify(free: space.free, criticalBelow: critical) {
             Notifier.lowSpace(free: space.free)
@@ -103,17 +105,23 @@ final class AppModel {
         }
         let started = generation
         Task.detached { [weak self] in
-            let status = await dockerStatus(runner: runner)
-            await self?.setDocker(status)
-            await withTaskGroup(of: (CacheAction, Int64?).self) { group in
+            // Docker status runs next to the other measures: a hung Docker must not delay them.
+            await withTaskGroup(of: (CacheAction, Int64?)?.self) { group in
+                group.addTask {
+                    let status = await dockerStatus(runner: runner)
+                    await self?.setDocker(status)
+                    if status == .running { await self?.loadImages() }
+                    return nil
+                }
                 for action in CacheAction.allCases {
                     group.addTask { (action, await measure(action, runner: runner, home: home)) }
                 }
-                for await (action, size) in group {
-                    await self?.measured(action, size, started: started[action] ?? 0)
+                for await result in group {
+                    if let (action, size) = result {
+                        await self?.measured(action, size, started: started[action] ?? 0)
+                    }
                 }
             }
-            if status == .running { await self?.loadImages() }
         }
     }
 
@@ -135,7 +143,9 @@ final class AppModel {
         images = loaded.sorted { $0.uniqueSize > $1.uniqueSize }
     }
 
-    func deleteImage(_ id: String) {
+    func deleteImage(_ image: DockerImage) {
+        let id = image.rowID
+        let target = removeArgument(for: image)
         confirmingImage = nil
         imageErrors[id] = nil
         deletingImages.insert(id)
@@ -144,7 +154,7 @@ final class AppModel {
         Task { [weak self] in
             do {
                 try await locks.run(tool: "docker") {
-                    let r = try await runner.run("docker", ["image", "rm", id], timeout: 600)
+                    let r = try await runner.run("docker", ["image", "rm", target], timeout: 600)
                     if r.exitCode != 0 {
                         let text = r.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
                         throw ImageDeleteError(message: text.isEmpty ? "docker image rm failed" : text)
@@ -250,6 +260,7 @@ final class AppModel {
                 }
                 self?.cacheRows[action] = .done(freed: before)
                 self?.refreshDisk()
+                if action.tool == "docker", self?.docker == .running { await self?.loadImages() }
             } catch {
                 self?.cacheRows[action] = .failed(error.localizedDescription)
             }

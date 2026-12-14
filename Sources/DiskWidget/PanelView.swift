@@ -41,6 +41,10 @@ struct PanelView: View {
             model.clearConfirmations()
             model.panelOpened()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            // .onAppear may fire only once in .window style: a stale Delete/Clean must not survive a close.
+            if let window = note.object as? NSWindow, window === model.panelWindow { model.clearConfirmations() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             // .onAppear may fire only once in .window style; the throttle makes a double call harmless.
             if let window = note.object as? NSWindow, window === model.panelWindow { model.panelOpened() }
