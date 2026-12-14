@@ -10,6 +10,7 @@ final class SettingsModel {
     var warningGB: Int
     var criticalGB: Int
     var refreshSeconds: Int
+    var minNodeModulesMB: Int
     var openAtLogin: Bool
     var loginError: String?
 
@@ -27,6 +28,7 @@ final class SettingsModel {
         criticalGB = critical
         let refresh = min(300, max(10, SettingsKey.int(SettingsKey.refreshSeconds, default: SettingsKey.defaultRefreshSeconds)))
         refreshSeconds = refresh
+        minNodeModulesMB = app.minNodeModulesMB
         d.set(warning, forKey: SettingsKey.warningGB)
         d.set(critical, forKey: SettingsKey.criticalGB)
         d.set(refresh, forKey: SettingsKey.refreshSeconds)
@@ -81,6 +83,12 @@ final class SettingsModel {
         app.rescheduleTimer()
     }
 
+    func setMinNodeModules(_ value: Int) {
+        minNodeModulesMB = min(10_000, max(0, value))
+        UserDefaults.standard.set(minNodeModulesMB, forKey: SettingsKey.minNodeModulesMB)
+        app.minNodeModulesMB = minNodeModulesMB
+    }
+
     func setOpenAtLogin(_ on: Bool) {
         do {
             try LoginItem.set(on)
@@ -120,6 +128,14 @@ struct SettingsView: View {
                 "Refresh every: \(settings.refreshSeconds) s",
                 value: Binding(get: { settings.refreshSeconds }, set: { settings.setRefresh($0) }),
                 in: 10...300,
+                step: 10
+            )
+            Stepper(
+                settings.minNodeModulesMB == 0
+                    ? "Show all node_modules"
+                    : "Hide node_modules under: \(settings.minNodeModulesMB) MB",
+                value: Binding(get: { settings.minNodeModulesMB }, set: { settings.setMinNodeModules($0) }),
+                in: 0...1000,
                 step: 10
             )
             Toggle("Open at login", isOn: Binding(get: { settings.openAtLogin }, set: { settings.setOpenAtLogin($0) }))

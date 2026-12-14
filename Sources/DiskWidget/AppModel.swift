@@ -25,6 +25,9 @@ final class AppModel {
     var imageErrors: [String: String] = [:]
     /// nil until the first scan.
     var nodeModules: Result<[NodeModulesEntry], Error>?
+    /// Hide node_modules under this size (decimal MB); kept in sync by the settings window.
+    var minNodeModulesMB: Int = min(10_000, max(0, SettingsKey.int(SettingsKey.minNodeModulesMB, default: SettingsKey.defaultMinNodeModulesMB)))
+    var minNodeModulesBytes: Int64 { Int64(minNodeModulesMB) * SettingsKey.bytesPerMB }
     var scanning = false
     var confirmingNodeModules: URL?
     var deletingNodeModules: Set<URL> = []

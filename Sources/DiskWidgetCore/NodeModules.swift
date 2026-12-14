@@ -99,3 +99,13 @@ private func projectModified(_ project: URL) -> Date {
     }
     return dates.max() ?? .distantPast
 }
+
+/// Default for the "hide node_modules under" setting (freeable bytes, decimal: 50 MB).
+public let minNodeModulesBytes: Int64 = 50_000_000
+
+/// Keeps the entries worth deleting (at least `minBytes` freeable) and counts the others.
+public func largeNodeModules(_ entries: [NodeModulesEntry], minBytes: Int64 = minNodeModulesBytes)
+    -> (shown: [NodeModulesEntry], hiddenCount: Int) {
+    let shown = entries.filter { $0.size.freeable >= minBytes }
+    return (shown, entries.count - shown.count)
+}

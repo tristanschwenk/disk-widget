@@ -25,17 +25,22 @@ struct NodeModulesSectionView: View {
                     Button("Open Privacy settings") { NSWorkspace.shared.open(Self.privacyURL) }
                 }
             case .success(let entries)?:
-                if entries.isEmpty && !model.scanning {
-                    Text("No node_modules found").foregroundStyle(.secondary)
+                let list = largeNodeModules(entries, minBytes: model.minNodeModulesBytes)
+                if list.shown.isEmpty && !model.scanning {
+                    Text(model.minNodeModulesMB == 0 ? "No node_modules found" : "No node_modules of \(formatBytes(model.minNodeModulesBytes)) or more").foregroundStyle(.secondary)
                 }
-                ForEach(entries) { row($0) }
+                ForEach(list.shown) { row($0) }
+                if list.hiddenCount > 0 {
+                    Text("\(list.hiddenCount) smaller than \(formatBytes(model.minNodeModulesBytes)) hidden")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var total: Int64 {
-        if case .success(let entries)? = model.nodeModules { return entries.reduce(0) { $0 + $1.size.freeable } }
+        if case .success(let entries)? = model.nodeModules { return largeNodeModules(entries, minBytes: model.minNodeModulesBytes).shown.reduce(0) { $0 + $1.size.freeable } }
         return 0
     }
 

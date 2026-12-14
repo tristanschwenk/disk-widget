@@ -126,3 +126,15 @@ private func write(_ url: URL, bytes: Int) throws {
         #expect(ScanError.baseMissing(locked).errorDescription == "Folder not found: \(locked.path)")
     }
 }
+
+@Test func hidesNodeModulesBelowFiftyMB() {
+    func entry(_ name: String, _ bytes: Int64) -> NodeModulesEntry {
+        NodeModulesEntry(url: URL(fileURLWithPath: "/b/\(name)/node_modules"), projectPath: name,
+                         size: FolderSize(freeable: bytes, linked: 0), lastModified: Date())
+    }
+    let list = [entry("big", 300_000_000), entry("edge", 50_000_000), entry("small", 49_999_999), entry("tiny", 10)]
+    let result = largeNodeModules(list)
+    #expect(result.shown.map(\.projectPath) == ["big", "edge"])
+    #expect(result.hiddenCount == 2)
+    #expect(minNodeModulesBytes == 50_000_000)
+}
