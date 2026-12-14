@@ -31,6 +31,8 @@ final class AppModel {
     var nodeModulesErrors: [URL: String] = [:]
     /// The panel's own window, so key-window notifications of other windows are ignored.
     @ObservationIgnored var panelWindow: NSWindow?
+    /// Measured height of the panel's scrolling content (drives the scroll area height).
+    var panelContentHeight: CGFloat = 0
 
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var scanCancel: CancelFlag?

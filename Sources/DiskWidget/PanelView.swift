@@ -17,8 +17,14 @@ struct PanelView: View {
                     NodeModulesSectionView(model: model)
                 }
                 .padding(12)
-                .fixedSize(horizontal: false, vertical: true)
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
+                })
             }
+            // A MenuBarExtra window sizes itself to the ideal height of its content, and a
+            // ScrollView's ideal height is zero: give it the measured content height, capped.
+            .frame(height: min(max(model.panelContentHeight, 60), 480))
+            .onPreferenceChange(ContentHeightKey.self) { model.panelContentHeight = $0 }
             Divider()
             HStack {
                 Button {
@@ -35,7 +41,6 @@ struct PanelView: View {
             .padding(12)
         }
         .frame(width: 380)
-        .frame(maxHeight: 600)
         .background(WindowAccessor { model.panelWindow = $0 })
         .onAppear {
             model.clearConfirmations()
@@ -86,4 +91,9 @@ struct WindowAccessor: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {
         DispatchQueue.main.async { [weak view] in onWindow(view?.window) }
     }
+}
+
+private struct ContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

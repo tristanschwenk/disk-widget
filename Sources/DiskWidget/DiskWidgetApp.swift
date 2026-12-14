@@ -29,8 +29,9 @@ struct DiskWidgetApp: App {
     }
 }
 
-/// The menu bar draws labels as template images, which ignores colour. For warning and critical
-/// levels the label is rendered to a coloured image instead.
+/// The menu bar shows only the icon of a `Label`, so the label is always rendered to an image:
+/// a template image at normal level (adapts to light and dark menu bars), a coloured one below
+/// the warning and critical thresholds.
 struct MenuBarLabel: View {
     let disk: DiskSpace?
     let level: SpaceLevel
@@ -38,15 +39,16 @@ struct MenuBarLabel: View {
     private var text: String { disk.map { formatBytes($0.free) } ?? "--" }
 
     var body: some View {
-        if level == .normal {
-            Label(text, systemImage: "internaldrive")
-        } else {
-            Image(nsImage: coloredImage())
-        }
+        Image(nsImage: renderedImage())
+            .accessibilityLabel("\(text) free")
     }
 
-    @MainActor private func coloredImage() -> NSImage {
-        let color: Color = level == .critical ? .red : .orange
+    @MainActor private func renderedImage() -> NSImage {
+        let color: Color = switch level {
+        case .normal: .black
+        case .warning: .orange
+        case .critical: .red
+        }
         let content = HStack(spacing: 4) {
             Image(systemName: "internaldrive")
             Text(text)
@@ -56,7 +58,7 @@ struct MenuBarLabel: View {
         let renderer = ImageRenderer(content: content)
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
         let image = renderer.nsImage ?? NSImage()
-        image.isTemplate = false
+        image.isTemplate = level == .normal
         return image
     }
 }
