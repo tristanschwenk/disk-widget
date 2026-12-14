@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
 ### Added
 
 - Worktrees section: every linked git worktree of the repositories under the base folder, sorted by size, with branch, last commit and status (merged or PR state, uncommitted changes, unpushed commits, locked). A worktree with nothing uncommitted and nothing unpushed can be removed with `git worktree remove` after confirmation; its branch is kept.
@@ -29,5 +31,6 @@ First release.
 - Settings window: base folder, warning and critical thresholds, refresh interval, node_modules threshold, Open at login.
 - Universal app (Apple silicon and Intel), macOS 14 or later.
 
-[Unreleased]: https://github.com/tristanschwenk/disk-widget/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/tristanschwenk/disk-widget/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/tristanschwenk/disk-widget/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/tristanschwenk/disk-widget/releases/tag/v1.0.0
