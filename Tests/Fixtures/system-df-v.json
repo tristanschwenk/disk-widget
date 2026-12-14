@@ -1,0 +1,162 @@
+{
+ "Images": [
+  {
+   "Containers": "1",
+   "CreatedAt": "2026-12-01 10:00:00 +0100 CET",
+   "CreatedSince": "2 weeks ago",
+   "Digest": "",
+   "ID": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "Repository": "web",
+   "SharedSize": "0B",
+   "Size": "728MB",
+   "Tag": "latest",
+   "UniqueSize": "728.3MB"
+  },
+  {
+   "Containers": "0",
+   "CreatedAt": "2026-12-01 10:00:00 +0100 CET",
+   "CreatedSince": "2 weeks ago",
+   "Digest": "",
+   "ID": "sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+   "Repository": "app",
+   "SharedSize": "167.2MB",
+   "Size": "176MB",
+   "Tag": "1.0",
+   "UniqueSize": "8.733MB"
+  },
+  {
+   "Containers": "0",
+   "CreatedAt": "2026-12-01 10:00:00 +0100 CET",
+   "CreatedSince": "2 weeks ago",
+   "Digest": "",
+   "ID": "sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+   "Repository": "<none>",
+   "SharedSize": "167.2MB",
+   "Size": "175MB",
+   "Tag": "<none>",
+   "UniqueSize": "8.193MB"
+  },
+  {
+   "Containers": "0",
+   "CreatedAt": "2026-12-01 10:00:00 +0100 CET",
+   "CreatedSince": "2 weeks ago",
+   "Digest": "",
+   "ID": "sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+   "Repository": "<none>",
+   "SharedSize": "167.2MB",
+   "Size": "220MB",
+   "Tag": "<none>",
+   "UniqueSize": "52.64MB"
+  },
+  {
+   "Containers": "2",
+   "CreatedAt": "2026-12-01 10:00:00 +0100 CET",
+   "CreatedSince": "2 weeks ago",
+   "Digest": "",
+   "ID": "sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
+   "Repository": "db",
+   "SharedSize": "0B",
+   "Size": "799MB",
+   "Tag": "8.0",
+   "UniqueSize": "799.1MB"
+  },
+  {
+   "Containers": "1",
+   "CreatedAt": "2026-12-01 10:00:00 +0100 CET",
+   "CreatedSince": "2 weeks ago",
+   "Digest": "",
+   "ID": "sha256:f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6",
+   "Repository": "cache",
+   "SharedSize": "0B",
+   "Size": "30.4MB",
+   "Tag": "6.2-alpine",
+   "UniqueSize": "30.37MB"
+  },
+  {
+   "Containers": "1",
+   "CreatedAt": "2026-12-01 10:00:00 +0100 CET",
+   "CreatedSince": "2 weeks ago",
+   "Digest": "",
+   "ID": "sha256:0707070707070707070707070707070707070707070707070707070707070707",
+   "Repository": "tools",
+   "SharedSize": "0B",
+   "Size": "939MB",
+   "Tag": "latest",
+   "UniqueSize": "939.2MB"
+  }
+ ],
+ "Containers": [],
+ "Volumes": [],
+ "BuildCache": [
+  {
+   "CacheType": "regular",
+   "CreatedAt": "2026-12-10 10:23:36.577310732 +0000 UTC",
+   "CreatedSince": "4 days ago",
+   "Description": "cache record 0",
+   "ID": "0000000000000000000000000",
+   "InUse": "false",
+   "LastUsedAt": "2026-12-10 10:23:36.613865149 +0000 UTC",
+   "LastUsedSince": "4 days ago",
+   "Parent": "",
+   "Shared": "true",
+   "Size": "0B",
+   "UsageCount": "1"
+  },
+  {
+   "CacheType": "regular",
+   "CreatedAt": "2026-12-10 10:23:36.608130899 +0000 UTC",
+   "CreatedSince": "4 days ago",
+   "Description": "cache record 1",
+   "ID": "0000000000000000000000001",
+   "InUse": "false",
+   "LastUsedAt": "2026-12-10 10:23:36.634729941 +0000 UTC",
+   "LastUsedSince": "4 days ago",
+   "Parent": "",
+   "Shared": "true",
+   "Size": "0B",
+   "UsageCount": "1"
+  },
+  {
+   "CacheType": "regular",
+   "CreatedAt": "2026-12-10 10:23:36.628439941 +0000 UTC",
+   "CreatedSince": "4 days ago",
+   "Description": "cache record 2",
+   "ID": "0000000000000000000000002",
+   "InUse": "false",
+   "LastUsedAt": "2026-12-10 10:23:36.658038149 +0000 UTC",
+   "LastUsedSince": "4 days ago",
+   "Parent": "",
+   "Shared": "true",
+   "Size": "0B",
+   "UsageCount": "1"
+  },
+  {
+   "CacheType": "regular",
+   "CreatedAt": "2026-12-10 10:23:36.651154149 +0000 UTC",
+   "CreatedSince": "4 days ago",
+   "Description": "cache record 3",
+   "ID": "0000000000000000000000003",
+   "InUse": "false",
+   "LastUsedAt": "2026-12-10 10:25:56.196467882 +0000 UTC",
+   "LastUsedSince": "4 days ago",
+   "Parent": "",
+   "Shared": "true",
+   "Size": "0B",
+   "UsageCount": "1"
+  },
+  {
+   "CacheType": "source.local",
+   "CreatedAt": "2026-12-10 10:23:29.979165813 +0000 UTC",
+   "CreatedSince": "4 days ago",
+   "Description": "cache record 4",
+   "ID": "0000000000000000000000004",
+   "InUse": "false",
+   "LastUsedAt": "2026-12-10 13:29:51.750399391 +0000 UTC",
+   "LastUsedSince": "3 days ago",
+   "Parent": "",
+   "Shared": "false",
+   "Size": "1.46kB",
+   "UsageCount": "9"
+  }
+ ]
+}
