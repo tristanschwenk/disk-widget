@@ -20,6 +20,11 @@ struct CommandRunnerTests {
         }
     }
 
+    @Test func errorsHaveReadableDescriptions() {
+        #expect(CommandError.notFound("pnpm").errorDescription == "pnpm not found")
+        #expect(CommandError.timedOut(seconds: 120).errorDescription == "Timed out after 120 s")
+    }
+
     @Test func resolveToolNilWhenAbsent() {
         #expect(resolveTool("pnpm-nope", searchPath: ["/bin"]) == nil)
     }

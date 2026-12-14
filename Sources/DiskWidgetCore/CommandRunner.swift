@@ -17,6 +17,15 @@ public enum CommandError: Error, Equatable {
     case timedOut(seconds: Int)
 }
 
+extension CommandError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .notFound(let tool): return "\(tool) not found"
+        case .timedOut(let seconds): return "Timed out after \(seconds) s"
+        }
+    }
+}
+
 public protocol CommandRunning: Sendable {
     func run(_ tool: String, _ args: [String], timeout: TimeInterval) async throws -> CommandResult
 }

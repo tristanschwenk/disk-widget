@@ -4,14 +4,7 @@ import SwiftUI
 struct CacheSectionView: View {
     let model: AppModel
 
-    private var confirmingBinding: Binding<Bool> {
-        Binding(get: { model.confirming != nil }, set: { if !$0 { model.confirming = nil } })
-    }
-
-    private func size(of action: CacheAction) -> Int64 {
-        if case .ready(let s)? = model.cacheRows[action], let s { return s }
-        return 0
-    }
+    private func size(of action: CacheAction) -> Int64 { model.lastSize[action] ?? 0 }
 
     private func isHidden(_ action: CacheAction) -> Bool {
         if case .ready(nil)? = model.cacheRows[action] { return true }
@@ -27,16 +20,6 @@ struct CacheSectionView: View {
             dockerRows
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .confirmationDialog(
-            "Clean \(model.confirming?.title ?? "")?",
-            isPresented: confirmingBinding,
-            titleVisibility: .visible,
-            presenting: model.confirming
-        ) { action in
-            Button("Clean", role: .destructive) { model.runClean(action) }
-        } message: { action in
-            Text("This removes about \(formatBytes(size(of: action))).")
-        }
     }
 
     @ViewBuilder private var dockerRows: some View {
@@ -52,9 +35,18 @@ struct CacheSectionView: View {
 
     private func row(_ action: CacheAction) -> some View {
         HStack {
-            Text(action.title)
-            Spacer()
-            trailing(action)
+            if model.confirming == action {
+                Text("Clean \(action.title)? This removes about \(formatBytes(size(of: action)))."
+                ).font(.callout)
+                Spacer()
+                Button("Cancel") { model.confirming = nil }
+                Button("Clean", role: .destructive) { model.runClean(action) }
+                    .tint(.red)
+            } else {
+                Text(action.title)
+                Spacer()
+                trailing(action)
+            }
         }
     }
 

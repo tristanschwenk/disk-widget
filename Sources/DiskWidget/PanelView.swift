@@ -10,7 +10,9 @@ struct PanelView: View {
             header.padding(12)
             Divider()
             ScrollView {
-                CacheSectionView(model: model).padding(12)
+                CacheSectionView(model: model)
+                    .padding(12)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             // The gear button for settings arrives with Task 10.
@@ -23,6 +25,10 @@ struct PanelView: View {
         .frame(width: 380)
         .frame(maxHeight: 600)
         .onAppear { model.panelOpened() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            // .onAppear may fire only once in .window style; the throttle makes a double call harmless.
+            if note.object is NSWindow { model.panelOpened() }
+        }
     }
 
     private var barColor: Color {

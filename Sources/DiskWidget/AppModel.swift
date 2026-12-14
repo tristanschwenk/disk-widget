@@ -15,12 +15,16 @@ final class AppModel {
     var docker: DockerStatus = .running
     /// The action awaiting the user's confirmation; drives the confirmation dialog.
     var confirming: CacheAction?
+    /// Last size measured per action, kept through running and failed states so a retry still knows it.
+    var lastSize: [CacheAction: Int64] = [:]
 
     @ObservationIgnored private var alert = LowSpaceAlert()
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private let home = FileManager.default.homeDirectoryForCurrentUser
     @ObservationIgnored private lazy var runner = ProcessRunner(searchPath: toolSearchPath(home: home))
     @ObservationIgnored private let locks = ToolLocks()
+    /// Bumped when a clean starts; a measure that began under an older value is dropped.
+    @ObservationIgnored private var generation: [CacheAction: Int] = [:]
     @ObservationIgnored private var lastMeasured: Date?
     @ObservationIgnored private let measureInterval: TimeInterval = 60
 
@@ -54,6 +58,7 @@ final class AppModel {
         for action in CacheAction.allCases where cacheRows[action] == nil {
             cacheRows[action] = .measuring // an existing value stays on screen while it is measured again
         }
+        let started = generation
         Task.detached { [weak self] in
             let status = await dockerStatus(runner: runner)
             await self?.setDocker(status)
@@ -62,7 +67,7 @@ final class AppModel {
                     group.addTask { (action, await measure(action, runner: runner, home: home)) }
                 }
                 for await (action, size) in group {
-                    await self?.measured(action, size)
+                    await self?.measured(action, size, started: started[action] ?? 0)
                 }
             }
         }
@@ -70,14 +75,17 @@ final class AppModel {
 
     private func setDocker(_ status: DockerStatus) { docker = status }
 
-    private func measured(_ action: CacheAction, _ size: Int64?) {
+    private func measured(_ action: CacheAction, _ size: Int64?, started: Int) {
+        guard started == (generation[action] ?? 0) else { return }
         if case .running? = cacheRows[action] { return }
+        if let size { lastSize[action] = size }
         cacheRows[action] = .ready(size)
     }
 
     func runClean(_ action: CacheAction) {
-        var before: Int64 = 0
-        if case .ready(let size)? = cacheRows[action], let size { before = size }
+        let before = lastSize[action] ?? 0
+        generation[action, default: 0] += 1
+        confirming = nil
         cacheRows[action] = .running
         let runner = self.runner
         let home = self.home
