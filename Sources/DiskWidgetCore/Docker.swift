@@ -6,7 +6,7 @@ public enum DockerStatus: Equatable {
 
 public func dockerStatus(runner: CommandRunning) async -> DockerStatus {
     do {
-        let r = try await runner.run("docker", ["info", "--format", "{{.ServerVersion}}"], timeout: 600)
+        let r = try await runner.run("docker", ["info", "--format", "{{.ServerVersion}}"], timeout: 15)
         return r.exitCode == 0 ? .running : .notRunning
     } catch CommandError.notFound {
         return .notInstalled
@@ -95,17 +95,24 @@ public func parseDockerImages(dfVerbose: String, psAll: String) -> [DockerImage]
     let containers = psAll.split(whereSeparator: \.isNewline).compactMap {
         try? JSONDecoder().decode(PSRow.self, from: Data($0.utf8))
     }
-    let images = df.images.map { img -> DockerImage in
-        let bareID = img.id.hasPrefix("sha256:") ? String(img.id.dropFirst(7)) : img.id
+    func bare(_ id: String) -> String { id.hasPrefix("sha256:") ? String(id.dropFirst(7)) : id }
+    // Match by name:tag, or by image ID where the shorter ID is a prefix of the longer (12 characters minimum).
+    func uses(_ c: PSRow, _ img: VerboseDF.Image) -> Bool {
         let ref = img.tag == "latest" ? img.repository : "\(img.repository):\(img.tag)"
-        let users = containers.filter { c in
-            if c.image == "\(img.repository):\(img.tag)" || c.image == ref { return true }
-            // a container made from an image ID (or an ID prefix)
-            let cid = c.image.hasPrefix("sha256:") ? String(c.image.dropFirst(7)) : c.image
-            return cid.count >= 12 && bareID.hasPrefix(cid)
-        }.map(\.names)
-        return DockerImage(id: img.id, repository: img.repository, tag: img.tag,
-                           uniqueSize: parseDockerSize(img.uniqueSize) ?? 0, inUseBy: users)
+        if c.image == "\(img.repository):\(img.tag)" || c.image == ref { return true }
+        let a = bare(c.image), b = bare(img.id)
+        return min(a.count, b.count) >= 12 && (a.hasPrefix(b) || b.hasPrefix(a))
+    }
+    // Several tags can point at one image ID: every row of that image shows the union of its containers.
+    var byID: [String: [String]] = [:]
+    for img in df.images {
+        let names = containers.filter { uses($0, img) }.map(\.names)
+        let key = bare(img.id)
+        byID[key, default: []] += names.filter { !(byID[key] ?? []).contains($0) }
+    }
+    let images = df.images.map { img in
+        DockerImage(id: img.id, repository: img.repository, tag: img.tag,
+                    uniqueSize: parseDockerSize(img.uniqueSize) ?? 0, inUseBy: byID[bare(img.id)] ?? [])
     }
     return images.sorted { $0.uniqueSize > $1.uniqueSize }
 }

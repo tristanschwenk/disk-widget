@@ -51,6 +51,39 @@ struct DockerTests {
         #expect(danglingSize(images) == 52_640_000)
     }
 
+    private func df(_ rows: [(String, String, String)]) -> String {
+        let items = rows.map { r in
+            "{\"ID\":\"\(r.0)\",\"Repository\":\"\(r.1)\",\"Tag\":\"\(r.2)\",\"UniqueSize\":\"1MB\"}"
+        }
+        return "{\"Images\":[\(items.joined(separator: ","))]}"
+    }
+
+    private func ps(_ rows: [(String, String)]) -> String {
+        rows.map { "{\"Image\":\"\($0.0)\",\"Names\":\"\($0.1)\"}" }.joined(separator: "\n")
+    }
+
+    @Test func shortAndFullIDsMatchBothWays() {
+        let full = String(repeating: "ab12", count: 16)
+        let short = String(full.prefix(12))
+        let a = parseDockerImages(dfVerbose: df([("sha256:" + short, "<none>", "<none>")]), psAll: ps([(full, "c1")]))
+        #expect(a.first?.inUseBy == ["c1"])
+        let b = parseDockerImages(dfVerbose: df([("sha256:" + full, "<none>", "<none>")]), psAll: ps([(short, "c2")]))
+        #expect(b.first?.inUseBy == ["c2"])
+        let tooShort = parseDockerImages(dfVerbose: df([("sha256:" + full, "<none>", "<none>")]), psAll: ps([("ab12", "c3")]))
+        #expect(tooShort.first?.inUseBy == [])
+    }
+
+    @Test func tagsSharingAnIDShareContainers() {
+        let id = "sha256:" + String(repeating: "cd34", count: 16)
+        let images = parseDockerImages(
+            dfVerbose: df([(id, "repo", "1.0"), (id, "repo", "latest"), ("sha256:" + String(repeating: "ef56", count: 16), "other", "1")]),
+            psAll: ps([("repo:1.0", "one"), ("repo", "two"), ("repo:1.0", "three")]))
+        let repo = images.filter { $0.repository == "repo" }
+        #expect(repo.count == 2)
+        for r in repo { #expect(r.inUseBy.sorted() == ["one", "three", "two"]) }
+        #expect(images.first { $0.repository == "other" }?.inUseBy == [])
+    }
+
     @Test func notRunningStatus() async {
         let fake = FakeRunner { _, args in
             CommandResult(exitCode: args.first == "info" ? 1 : 0, stdout: "", stderr: "")
