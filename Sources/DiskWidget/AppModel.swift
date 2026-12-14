@@ -28,6 +28,12 @@ final class AppModel {
     /// Hide node_modules under this size (decimal MB); kept in sync by the settings window.
     var minNodeModulesMB: Int = min(10_000, max(0, SettingsKey.int(SettingsKey.minNodeModulesMB, default: SettingsKey.defaultMinNodeModulesMB)))
     var minNodeModulesBytes: Int64 { Int64(minNodeModulesMB) * SettingsKey.bytesPerMB }
+    /// "Not touched for" age; kept in sync by the settings window.
+    var staleAge = StaleAge(
+        value: min(365, max(1, SettingsKey.int(SettingsKey.staleValue, default: SettingsKey.defaultStaleValue))),
+        unit: AgeUnit(rawValue: UserDefaults.standard.string(forKey: SettingsKey.staleUnit) ?? "") ?? .months)
+    /// Panel toggle: list only node_modules whose project was not touched for `staleAge`.
+    var onlyUntouched = false
     var scanning = false
     var confirmingNodeModules: URL?
     var deletingNodeModules: Set<URL> = []

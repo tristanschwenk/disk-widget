@@ -7,6 +7,8 @@ enum SettingsKey {
     static let refreshSeconds = "refreshSeconds"
     static let openAtLogin = "openAtLogin"
     static let minNodeModulesMB = "minNodeModulesMB"
+    static let staleValue = "staleValue"
+    static let staleUnit = "staleUnit"
 
     static let defaultBaseFolder = (NSHomeDirectory() as NSString).appendingPathComponent("Documents")
     static let defaultWarningGB = 10
@@ -14,6 +16,9 @@ enum SettingsKey {
     static let defaultRefreshSeconds = 30
     /// node_modules smaller than this are hidden from the panel list (0 shows all).
     static let defaultMinNodeModulesMB = 50
+    /// Default "not touched for" age of the node_modules filter: 1 month.
+    static let defaultStaleValue = 1
+    static let defaultStaleUnit = "months"
     static let bytesPerMB: Int64 = 1_000_000
 
     /// Decimal gigabytes, matching the file-style sizes shown by `formatBytes`.

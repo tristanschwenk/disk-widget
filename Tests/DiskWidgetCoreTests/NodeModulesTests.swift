@@ -138,3 +138,29 @@ private func write(_ url: URL, bytes: Int) throws {
     #expect(result.hiddenCount == 2)
     #expect(minNodeModulesBytes == 50_000_000)
 }
+
+@Test func staleAgeCutoffAndLabel() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "UTC")!
+    let now = Date(timeIntervalSince1970: 1_765_670_400) // 2025-12-14 00:00 UTC
+    let day: TimeInterval = 86_400
+    #expect(StaleAge(value: 10, unit: .days).cutoff(now: now, calendar: cal) == now - 10 * day)
+    #expect(StaleAge(value: 2, unit: .weeks).cutoff(now: now, calendar: cal) == now - 14 * day)
+    #expect(StaleAge(value: 1, unit: .months).cutoff(now: now, calendar: cal) == now - 30 * day) // Nov 14
+    #expect(StaleAge(value: 1, unit: .months).label == "1 month")
+    #expect(StaleAge(value: 3, unit: .weeks).label == "3 weeks")
+    #expect(StaleAge(value: 1, unit: .days).label == "1 day")
+}
+
+@Test func untouchedKeepsOnlyOlderEntriesInOrder() {
+    let now = Date()
+    func entry(_ name: String, _ bytes: Int64, daysAgo: Double) -> NodeModulesEntry {
+        NodeModulesEntry(url: URL(fileURLWithPath: "/b/\(name)/node_modules"), projectPath: name,
+                         size: FolderSize(freeable: bytes, linked: 0),
+                         lastModified: now.addingTimeInterval(-daysAgo * 86_400))
+    }
+    let list = [entry("big-old", 900, daysAgo: 90), entry("big-new", 800, daysAgo: 2),
+                entry("mid-old", 500, daysAgo: 31), entry("small-new", 100, daysAgo: 0)]
+    let cutoff = now.addingTimeInterval(-30 * 86_400)
+    #expect(untouchedNodeModules(list, before: cutoff).map(\.projectPath) == ["big-old", "mid-old"])
+}

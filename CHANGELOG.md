@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - Worktrees section: every linked git worktree of the repositories under the base folder, sorted by size, with branch, last commit and status (merged or PR state, uncommitted changes, unpushed commits, locked). A worktree with nothing uncommitted and nothing unpushed can be removed with `git worktree remove` after confirmation; its branch is kept.
+- node_modules filter: a panel checkbox lists only projects not touched for a set time (setting "Not touched for", default 1 month, in days, weeks or months), still sorted by size.
+
+### Changed
+
+- Warnings and errors use the normal text colour, with a coloured icon, so they stay readable.
 
 ## [1.0.0] - 2026-12-14
 

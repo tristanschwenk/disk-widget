@@ -109,3 +109,39 @@ public func largeNodeModules(_ entries: [NodeModulesEntry], minBytes: Int64 = mi
     let shown = entries.filter { $0.size.freeable >= minBytes }
     return (shown, entries.count - shown.count)
 }
+
+public enum AgeUnit: String, CaseIterable, Sendable {
+    case days, weeks, months
+}
+
+/// "Not touched for" age, for example 1 month.
+public struct StaleAge: Equatable, Sendable {
+    public let value: Int
+    public let unit: AgeUnit
+
+    public init(value: Int, unit: AgeUnit) {
+        self.value = value
+        self.unit = unit
+    }
+
+    /// The date `value` units before `now`, in calendar terms (1 month before Dec 14 is Nov 14).
+    public func cutoff(now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let component: Calendar.Component = switch unit {
+        case .days: .day
+        case .weeks: .weekOfYear
+        case .months: .month
+        }
+        return calendar.date(byAdding: component, value: -value, to: now) ?? now
+    }
+
+    /// "1 month", "3 weeks".
+    public var label: String {
+        let singular = String(unit.rawValue.dropLast())
+        return "\(value) \(value == 1 ? singular : unit.rawValue)"
+    }
+}
+
+/// Entries whose project was last modified before `cutoff`, in their original order.
+public func untouchedNodeModules(_ entries: [NodeModulesEntry], before cutoff: Date) -> [NodeModulesEntry] {
+    entries.filter { $0.lastModified < cutoff }
+}

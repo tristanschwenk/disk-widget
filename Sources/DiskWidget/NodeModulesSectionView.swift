@@ -25,22 +25,46 @@ struct NodeModulesSectionView: View {
                     Button("Open Privacy settings") { NSWorkspace.shared.open(Self.privacyURL) }
                 }
             case .success(let entries)?:
-                let list = largeNodeModules(entries, minBytes: model.minNodeModulesBytes)
+                Toggle("Only untouched for \(model.staleAge.label) or more", isOn: Binding(
+                    get: { model.onlyUntouched }, set: { model.onlyUntouched = $0 }))
+                    .toggleStyle(.checkbox)
+                    .font(.callout)
+                let list = visible(entries)
                 if list.shown.isEmpty && !model.scanning {
-                    Text(model.minNodeModulesMB == 0 ? "No node_modules found" : "No node_modules of \(formatBytes(model.minNodeModulesBytes)) or more").foregroundStyle(.secondary)
+                    Text(emptyText).foregroundStyle(.secondary)
                 }
                 ForEach(list.shown) { row($0) }
-                if list.hiddenCount > 0 {
-                    Text("\(list.hiddenCount) smaller than \(formatBytes(model.minNodeModulesBytes)) hidden")
-                        .font(.caption).foregroundStyle(.secondary)
+                if let hidden = hiddenText(list) {
+                    Text(hidden).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The listed entries (size threshold, then the untouched filter when on), still sorted by
+    /// size, with the counts each filter hid.
+    private func visible(_ entries: [NodeModulesEntry]) -> (shown: [NodeModulesEntry], small: Int, recent: Int) {
+        let large = largeNodeModules(entries, minBytes: model.minNodeModulesBytes)
+        guard model.onlyUntouched else { return (large.shown, large.hiddenCount, 0) }
+        let old = untouchedNodeModules(large.shown, before: model.staleAge.cutoff())
+        return (old, large.hiddenCount, large.shown.count - old.count)
+    }
+
+    private var emptyText: String {
+        if model.onlyUntouched { return "Nothing untouched for \(model.staleAge.label) or more" }
+        return model.minNodeModulesMB == 0 ? "No node_modules found" : "No node_modules of \(formatBytes(model.minNodeModulesBytes)) or more"
+    }
+
+    private func hiddenText(_ list: (shown: [NodeModulesEntry], small: Int, recent: Int)) -> String? {
+        var parts: [String] = []
+        if list.recent > 0 { parts.append("\(list.recent) touched in the last \(model.staleAge.label)") }
+        if list.small > 0 { parts.append("\(list.small) smaller than \(formatBytes(model.minNodeModulesBytes))") }
+        return parts.isEmpty ? nil : "Hidden: " + parts.joined(separator: ", ")
+    }
+
     private var total: Int64 {
-        if case .success(let entries)? = model.nodeModules { return largeNodeModules(entries, minBytes: model.minNodeModulesBytes).shown.reduce(0) { $0 + $1.size.freeable } }
+        if case .success(let entries)? = model.nodeModules { return visible(entries).shown.reduce(0) { $0 + $1.size.freeable } }
         return 0
     }
 

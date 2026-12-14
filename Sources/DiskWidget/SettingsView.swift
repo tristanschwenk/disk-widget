@@ -1,3 +1,4 @@
+import DiskWidgetCore
 import AppKit
 import Observation
 import SwiftUI
@@ -11,6 +12,8 @@ final class SettingsModel {
     var criticalGB: Int
     var refreshSeconds: Int
     var minNodeModulesMB: Int
+    var staleValue: Int
+    var staleUnit: AgeUnit
     var openAtLogin: Bool
     var loginError: String?
 
@@ -29,6 +32,8 @@ final class SettingsModel {
         let refresh = min(300, max(10, SettingsKey.int(SettingsKey.refreshSeconds, default: SettingsKey.defaultRefreshSeconds)))
         refreshSeconds = refresh
         minNodeModulesMB = app.minNodeModulesMB
+        staleValue = app.staleAge.value
+        staleUnit = app.staleAge.unit
         d.set(warning, forKey: SettingsKey.warningGB)
         d.set(critical, forKey: SettingsKey.criticalGB)
         d.set(refresh, forKey: SettingsKey.refreshSeconds)
@@ -89,6 +94,14 @@ final class SettingsModel {
         app.minNodeModulesMB = minNodeModulesMB
     }
 
+    func setStale(value: Int? = nil, unit: AgeUnit? = nil) {
+        if let value { staleValue = min(365, max(1, value)) }
+        if let unit { staleUnit = unit }
+        UserDefaults.standard.set(staleValue, forKey: SettingsKey.staleValue)
+        UserDefaults.standard.set(staleUnit.rawValue, forKey: SettingsKey.staleUnit)
+        app.staleAge = StaleAge(value: staleValue, unit: staleUnit)
+    }
+
     func setOpenAtLogin(_ on: Bool) {
         do {
             try LoginItem.set(on)
@@ -138,6 +151,20 @@ struct SettingsView: View {
                 in: 0...1000,
                 step: 10
             )
+            LabeledContent("Not touched for") {
+                HStack {
+                    Stepper(
+                        "\(settings.staleValue)",
+                        value: Binding(get: { settings.staleValue }, set: { settings.setStale(value: $0) }),
+                        in: 1...365
+                    )
+                    Picker("", selection: Binding(get: { settings.staleUnit }, set: { settings.setStale(unit: $0) })) {
+                        ForEach(AgeUnit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
             Toggle("Open at login", isOn: Binding(get: { settings.openAtLogin }, set: { settings.setOpenAtLogin($0) }))
             if let error = settings.loginError {
                 NoticeText(text: error, font: .callout, lineLimit: nil)
