@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-14
+
 ### Added
 
 - Settings "Show Docker images in use" and "Show worktrees that cannot be removed" (both on by default). Turned off, the panel lists only what can be deleted and counts the hidden rows.
@@ -39,6 +41,7 @@ First release.
 - Settings window: base folder, warning and critical thresholds, refresh interval, node_modules threshold, Open at login.
 - Universal app (Apple silicon and Intel), macOS 14 or later.
 
-[Unreleased]: https://github.com/tristanschwenk/disk-widget/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/tristanschwenk/disk-widget/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/tristanschwenk/disk-widget/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/tristanschwenk/disk-widget/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/tristanschwenk/disk-widget/releases/tag/v1.0.0
