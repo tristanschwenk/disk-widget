@@ -25,6 +25,7 @@ Success: the developer glances at the menu bar and knows the free space, and whe
 ## Anti-goals
 
 - Deleting anything without an explicit click and a confirmation. A wrong click must never delete a project or a Docker volume.
+- Touching Docker volumes in any way. The developer decided this: volumes hold local database data. The app never runs `docker volume` commands, `docker system prune`, or any command with `--volumes`/`-v`.
 - Deleting a `node_modules` folder outside the base folder, or anything that is not a folder named exactly `node_modules`.
 - Showing a confusing number: the free space in the menu bar must match what Finder shows for the disk.
 - A heavy app (Electron-like RAM use, or a background scan that keeps the fans spinning).
@@ -64,25 +65,46 @@ Top: free space and total size of the disk, with a thin usage bar.
 | yarn cache | size of the folder `yarn cache dir` prints | `yarn cache clean` |
 | pnpm store | size of the folder `pnpm store path` prints | `pnpm store prune` |
 | Docker build cache | `docker system df` (Build Cache, reclaimable) | `docker builder prune -f` |
-| Docker unused images | `docker system df` (Images, reclaimable) | `docker image prune -a -f` |
+| Docker dangling images | `docker system df` (Images, reclaimable from dangling) | `docker image prune -f` (no `-a`) |
 | Docker stopped containers | `docker system df` (Containers, reclaimable) | `docker container prune -f` |
-| Docker unused volumes | `docker system df` (Local Volumes, reclaimable) | `docker volume prune -a -f` |
 | Xcode DerivedData | size of `~/Library/Developer/Xcode/DerivedData` | delete its contents |
 | Homebrew cache | size of the folder `brew --cache` prints | `brew cleanup --prune=all` |
 
 - Docker rows show only when the Docker daemon answers. If Docker is installed but not running, show one greyed row "Docker not running".
-- Every action asks for confirmation first, stating what will be removed and the size. The Docker volumes row uses a stronger warning ("volumes hold database data; this cannot be undone"), with the destructive button style.
-- While an action runs, its row shows a spinner and the other rows stay usable. When it ends, the row shows the space freed (free space after minus free space before), or the error output on failure.
+- Every action asks for confirmation first, stating what will be removed and the size.
+- While an action runs, its row shows a spinner and the other rows stay usable. Builder's call: actions on the same tool run one at a time (one Docker action at a time, for example); actions on different tools may run in parallel.
+- When an action ends, the row shows "freed ≈ <size measured before>" and the menu bar refreshes. Builder's call: the app does not compute free-before minus free-after, because purgeable space and APFS snapshots make that number noisy and sometimes negative. On failure, the row shows the error output.
 - Sizes are measured when the panel opens, in the background. The panel shows at once with spinners in place of sizes.
+
+**Docker images section.** The developer picked a list over a bulk prune.
+
+- Lists every local image: repository:tag (or `<none>` plus a short ID), its size, and the containers that use it, stopped ones included.
+- Size shown is the image's unique size, from `docker system df -v`, because layers shared with other images are not freed. Builder's call.
+- Sorted by size, biggest first. A delete button sits on each row and asks for confirmation.
+- Delete runs `docker image rm <id>`, never with `--force`. Images used by any container, running or stopped, show "in use by <name>" and have no delete button.
+- The section is hidden when Docker is not running, and it loads when the panel opens.
 
 **node_modules section.**
 
 - Base folder: a setting, default `~/Documents`.
 - The scan finds every folder named `node_modules` under the base folder. It does not descend into a `node_modules` it found (nested ones are part of the parent). It skips hidden folders (`.git`, `.Trash`, ...) and does not follow symbolic links.
+- Size counts only what deleting the folder would really free. Files with more than one hard link (pnpm links its store into `node_modules`) are not counted. When a folder has many linked files, the row says "pnpm, mostly linked". Builder's call, because the goal is GB actually freed.
 - Each row shows the project path relative to the base folder (for example `shop/api`), the size of its `node_modules`, and how long ago the project was last modified (helps pick old ones). Builder's call on how "last modified" is computed, as long as it is cheap.
 - Sorted by size, biggest first. A total at the top of the section.
 - Delete button on each row, with a confirmation. Deletion moves nothing to the Trash: it removes the folder for good (the Trash would not free space). Before deleting, the app checks that the path still ends with `/node_modules` and lies inside the base folder.
 - The scan runs when the panel is opened the first time, then on a "Rescan" button. Results are cached in memory between openings. Builder's call whether to also cache to disk.
+
+### Panel size
+
+Builder's call: the panel has a fixed width of about 380 pt and a height of at most 600 pt. The node_modules list scrolls inside it.
+
+### Permissions and signing
+
+Builder's call:
+- `scripts/bundle.sh` gives the app a fixed bundle ID (`dev.local.disk-widget`) and signs it ad hoc (`codesign -s -`). It installs the app to `~/Applications`.
+- macOS asks once for access to `~/Documents`. A rebuild changes the code signature, so macOS may ask again after a rebuild; that is accepted.
+- If a scan or a delete fails because access was denied, the row or the section shows the error and a button that opens the Privacy settings.
+- "Open at login" is checked by hand after the first install. If `SMAppService` refuses an ad-hoc-signed app, the fallback is a LaunchAgent plist in `~/Library/LaunchAgents`.
 
 ### Settings
 
@@ -92,7 +114,7 @@ A "Quit" item sits in the panel too.
 
 ### Low-space notification
 
-When free space drops below the red threshold, send one macOS notification. Do not send it again until free space has gone back above the threshold. This is the builder's proposal, accepted only if the developer approves this document.
+When free space drops below the red threshold, send one macOS notification. Do not send it again until free space has gone back above the threshold. The developer said yes to it. The notification needs a fixed bundle ID and the signed bundle (see Permissions and signing).
 
 ### Running commands
 
