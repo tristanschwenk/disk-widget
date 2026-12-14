@@ -3,7 +3,12 @@ import Testing
 
 let GB: Int64 = 1_000_000_000
 
-@Test func formatsGigabytes() { #expect(formatBytes(2_000_000_000) == "2 GB" || formatBytes(2_000_000_000) == "2.0 GB") }
+@Test func formatsGigabytes() {
+    let text = formatBytes(1_500_000_000)
+    #expect(text.contains("1.5") || text.contains("1,5"))
+    #expect(text.contains("GB") || text.contains("Go"))
+}
+@Test func formatsZeroAsNonEmpty() { #expect(!formatBytes(0).isEmpty) }
 @Test func levelNormal() { #expect(spaceLevel(free: 11 * GB, warningBelow: 10 * GB, criticalBelow: 5 * GB) == .normal) }
 @Test func levelWarningAtTen() { #expect(spaceLevel(free: 10 * GB - 1, warningBelow: 10 * GB, criticalBelow: 5 * GB) == .warning) }
 @Test func levelCritical() { #expect(spaceLevel(free: 4 * GB, warningBelow: 10 * GB, criticalBelow: 5 * GB) == .critical) }

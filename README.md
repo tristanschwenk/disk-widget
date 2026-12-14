@@ -13,10 +13,10 @@ swift build
 ## Test
 
 ```sh
-swift test -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
+scripts/test.sh
 ```
 
-The plain `swift test` fails on Command Line Tools 27.x with "plugin for module 'TestingMacros' not found" (the swift-testing macro plugin is not found when the test target is compiled). The flag above points the compiler at the plugin folder shipped with the tools.
+Use this script, not plain `swift test`: on Command Line Tools 27.x plain `swift test` fails with "plugin for module 'TestingMacros' not found". The script passes the plugin folder shipped with the tools.
 
 ## Run
 
