@@ -58,6 +58,24 @@ private func makeRepoWithWorktree() throws -> (base: URL, repo: URL, wt: URL) {
 }
 
 @Suite struct WorktreesTests {
+    @Test func hidesBlockedWorktreesOnRequest() {
+        func entry(_ name: String, _ status: WorktreeStatus) -> WorktreeEntry {
+            WorktreeEntry(url: URL(fileURLWithPath: "/tmp/\(name)"), mainRepo: URL(fileURLWithPath: "/tmp/repo"),
+                          name: name, branch: name, status: status,
+                          size: FolderSize(freeable: 1, linked: 0), lastCommit: nil)
+        }
+        let clean = entry("clean", WorktreeStatus(changes: 0, unpushed: 0, merge: .merged, pr: nil, locked: false))
+        let dirty = entry("dirty", WorktreeStatus(changes: 2, unpushed: 0, merge: .notMerged, pr: nil, locked: false))
+        let locked = entry("locked", WorktreeStatus(changes: 0, unpushed: 0, merge: .merged, pr: nil, locked: true))
+        let unknown = entry("unknown", .unknown("timed out", locked: false))
+        let all = listedWorktrees([clean, dirty, locked, unknown], showBlocked: true)
+        #expect(all.shown.map(\.name) == ["clean", "dirty", "locked", "unknown"])
+        #expect(all.hiddenCount == 0)
+        let removable = listedWorktrees([clean, dirty, locked, unknown], showBlocked: false)
+        #expect(removable.shown.map(\.name) == ["clean"])
+        #expect(removable.hiddenCount == 3)
+    }
+
     @Test func parsesPorcelainList() {
         let text = """
         worktree /x/app

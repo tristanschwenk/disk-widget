@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Settings "Show Docker images in use" and "Show worktrees that cannot be removed" (both on by default). Turned off, the panel lists only what can be deleted and counts the hidden rows.
+
+### Changed
+
+- Settings window redone as a grouped form (Free space, node_modules, Panel), with labels on the left and values on the right, so long labels are no longer cut off.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added

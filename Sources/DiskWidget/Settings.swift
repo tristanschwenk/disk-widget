@@ -9,6 +9,8 @@ enum SettingsKey {
     static let minNodeModulesMB = "minNodeModulesMB"
     static let staleValue = "staleValue"
     static let staleUnit = "staleUnit"
+    static let showImagesInUse = "showImagesInUse"
+    static let showBlockedWorktrees = "showBlockedWorktrees"
 
     static let defaultBaseFolder = (NSHomeDirectory() as NSString).appendingPathComponent("Documents")
     static let defaultWarningGB = 10
@@ -27,5 +29,10 @@ enum SettingsKey {
     static func int(_ key: String, default value: Int) -> Int {
         let defaults = UserDefaults.standard
         return defaults.object(forKey: key) == nil ? value : defaults.integer(forKey: key)
+    }
+
+    static func bool(_ key: String, default value: Bool) -> Bool {
+        let defaults = UserDefaults.standard
+        return defaults.object(forKey: key) == nil ? value : defaults.bool(forKey: key)
     }
 }

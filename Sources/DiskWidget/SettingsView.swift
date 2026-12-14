@@ -14,6 +14,8 @@ final class SettingsModel {
     var minNodeModulesMB: Int
     var staleValue: Int
     var staleUnit: AgeUnit
+    var showImagesInUse: Bool
+    var showBlockedWorktrees: Bool
     var openAtLogin: Bool
     var loginError: String?
 
@@ -34,6 +36,8 @@ final class SettingsModel {
         minNodeModulesMB = app.minNodeModulesMB
         staleValue = app.staleAge.value
         staleUnit = app.staleAge.unit
+        showImagesInUse = app.showImagesInUse
+        showBlockedWorktrees = app.showBlockedWorktrees
         d.set(warning, forKey: SettingsKey.warningGB)
         d.set(critical, forKey: SettingsKey.criticalGB)
         d.set(refresh, forKey: SettingsKey.refreshSeconds)
@@ -102,6 +106,18 @@ final class SettingsModel {
         app.staleAge = StaleAge(value: staleValue, unit: staleUnit)
     }
 
+    func setShowImagesInUse(_ on: Bool) {
+        showImagesInUse = on
+        UserDefaults.standard.set(on, forKey: SettingsKey.showImagesInUse)
+        app.showImagesInUse = on
+    }
+
+    func setShowBlockedWorktrees(_ on: Bool) {
+        showBlockedWorktrees = on
+        UserDefaults.standard.set(on, forKey: SettingsKey.showBlockedWorktrees)
+        app.showBlockedWorktrees = on
+    }
+
     func setOpenAtLogin(_ on: Bool) {
         do {
             try LoginItem.set(on)
@@ -118,60 +134,85 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            LabeledContent("Base folder") {
-                HStack {
-                    Text(settings.baseFolder)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(.secondary)
-                    Button("Choose...") { settings.chooseFolder() }
-                }
-            }
-            Stepper(
-                "Warning below: \(settings.warningGB) GB",
-                value: Binding(get: { settings.warningGB }, set: { settings.setWarning($0) }),
-                in: 2...100
-            )
-            Stepper(
-                "Critical below: \(settings.criticalGB) GB",
-                value: Binding(get: { settings.criticalGB }, set: { settings.setCritical($0) }),
-                in: 1...99
-            )
-            Stepper(
-                "Refresh every: \(settings.refreshSeconds) s",
-                value: Binding(get: { settings.refreshSeconds }, set: { settings.setRefresh($0) }),
-                in: 10...300,
-                step: 10
-            )
-            Stepper(
-                settings.minNodeModulesMB == 0
-                    ? "Show all node_modules"
-                    : "Hide node_modules under: \(settings.minNodeModulesMB) MB",
-                value: Binding(get: { settings.minNodeModulesMB }, set: { settings.setMinNodeModules($0) }),
-                in: 0...1000,
-                step: 10
-            )
-            LabeledContent("Not touched for") {
-                HStack {
-                    Stepper(
-                        "\(settings.staleValue)",
-                        value: Binding(get: { settings.staleValue }, set: { settings.setStale(value: $0) }),
-                        in: 1...365
-                    )
-                    Picker("", selection: Binding(get: { settings.staleUnit }, set: { settings.setStale(unit: $0) })) {
-                        ForEach(AgeUnit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            Section {
+                LabeledContent("Base folder") {
+                    HStack {
+                        Text(settings.baseFolder)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .foregroundStyle(.secondary)
+                            .help(settings.baseFolder)
+                        Button("Choose...") { settings.chooseFolder() }
                     }
-                    .labelsHidden()
-                    .fixedSize()
+                }
+            } footer: {
+                footer("Scanned for node_modules and git worktrees.")
+            }
+
+            Section("Free space") {
+                stepper("Warning below", "\(settings.warningGB) GB",
+                        Binding(get: { settings.warningGB }, set: { settings.setWarning($0) }), 2...100)
+                stepper("Critical below", "\(settings.criticalGB) GB",
+                        Binding(get: { settings.criticalGB }, set: { settings.setCritical($0) }), 1...99)
+                stepper("Refresh every", "\(settings.refreshSeconds) s",
+                        Binding(get: { settings.refreshSeconds }, set: { settings.setRefresh($0) }), 10...300, step: 10)
+            }
+
+            Section("node_modules") {
+                stepper("Hide folders under",
+                        settings.minNodeModulesMB == 0 ? "off" : "\(settings.minNodeModulesMB) MB",
+                        Binding(get: { settings.minNodeModulesMB }, set: { settings.setMinNodeModules($0) }), 0...1000, step: 10)
+                LabeledContent("Not touched for") {
+                    HStack {
+                        Text("\(settings.staleValue)").monospacedDigit()
+                        Stepper("", value: Binding(get: { settings.staleValue }, set: { settings.setStale(value: $0) }),
+                                in: 1...365)
+                            .labelsHidden()
+                        Picker("", selection: Binding(get: { settings.staleUnit }, set: { settings.setStale(unit: $0) })) {
+                            ForEach(AgeUnit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
                 }
             }
-            Toggle("Open at login", isOn: Binding(get: { settings.openAtLogin }, set: { settings.setOpenAtLogin($0) }))
-            if let error = settings.loginError {
-                NoticeText(text: error, font: .callout, lineLimit: nil)
+
+            Section {
+                Toggle("Show Docker images in use", isOn: Binding(
+                    get: { settings.showImagesInUse }, set: { settings.setShowImagesInUse($0) }))
+                Toggle("Show worktrees that cannot be removed", isOn: Binding(
+                    get: { settings.showBlockedWorktrees }, set: { settings.setShowBlockedWorktrees($0) }))
+            } header: {
+                Text("Panel")
+            } footer: {
+                footer("Images used by a container cannot be deleted. Worktrees with uncommitted changes, unpushed commits, a lock or an unknown status cannot be removed.")
+            }
+
+            Section {
+                Toggle("Open at login", isOn: Binding(get: { settings.openAtLogin }, set: { settings.setOpenAtLogin($0) }))
+                if let error = settings.loginError {
+                    NoticeText(text: error, font: .callout, lineLimit: nil)
+                }
             }
         }
-        .padding(20)
-        .frame(width: 440)
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
         .onAppear { settings.syncLogin() }
+    }
+
+    /// A row with the label on the left and the value next to its stepper on the right.
+    private func stepper(_ label: String, _ value: String, _ binding: Binding<Int>,
+                         _ range: ClosedRange<Int>, step: Int = 1) -> some View {
+        LabeledContent(label) {
+            HStack {
+                Text(value).monospacedDigit()
+                Stepper("", value: binding, in: range, step: step).labelsHidden()
+            }
+        }
+    }
+
+    private func footer(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
     }
 }

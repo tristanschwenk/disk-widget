@@ -115,4 +115,15 @@ struct DockerTests {
         let fake = FakeRunner { tool, _ in throw CommandError.notFound(tool) }
         #expect(await dockerStatus(runner: fake) == .notInstalled)
     }
+
+    @Test func hidesImagesInUseOnRequest() {
+        let used = DockerImage(id: "sha256:a", repository: "postgres", tag: "16", uniqueSize: 300, inUseBy: ["db"])
+        let free = DockerImage(id: "sha256:b", repository: "node", tag: "22", uniqueSize: 200, inUseBy: [])
+        let all = listedImages([used, free], showInUse: true)
+        #expect(all.shown == [used, free])
+        #expect(all.hiddenCount == 0)
+        let removable = listedImages([used, free], showInUse: false)
+        #expect(removable.shown == [free])
+        #expect(removable.hiddenCount == 1)
+    }
 }

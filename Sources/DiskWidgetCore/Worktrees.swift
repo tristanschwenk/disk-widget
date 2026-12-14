@@ -144,6 +144,12 @@ public struct WorktreeEntry: Identifiable, Equatable, Sendable {
     }
 }
 
+/// Keeps every worktree, or only the removable ones when `showBlocked` is false, and counts the others.
+public func listedWorktrees(_ entries: [WorktreeEntry], showBlocked: Bool) -> (shown: [WorktreeEntry], hiddenCount: Int) {
+    let shown = showBlocked ? entries : entries.filter { $0.status.canRemove }
+    return (shown, entries.count - shown.count)
+}
+
 public enum WorktreeError: Error, Equatable, LocalizedError {
     case notAWorktree
     case notRemovable(String)

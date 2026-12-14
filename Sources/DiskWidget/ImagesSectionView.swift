@@ -15,10 +15,14 @@ struct ImagesSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Docker images").font(.subheadline).foregroundStyle(.secondary)
-            if model.images.isEmpty {
-                Text("No images").foregroundStyle(.secondary)
+            let list = listedImages(model.images, showInUse: model.showImagesInUse)
+            if list.shown.isEmpty {
+                Text(model.images.isEmpty ? "No images" : "No images that can be deleted").foregroundStyle(.secondary)
             }
-            ForEach(model.images, id: \.rowID) { row($0) }
+            ForEach(list.shown, id: \.rowID) { row($0) }
+            if list.hiddenCount > 0 {
+                Text("Hidden: \(list.hiddenCount) in use").font(.caption).foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

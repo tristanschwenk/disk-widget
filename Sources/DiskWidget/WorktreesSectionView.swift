@@ -19,17 +19,23 @@ struct WorktreesSectionView: View {
             case .failure(let error)?:
                 NoticeText(text: error.localizedDescription, font: .callout, lineLimit: nil)
             case .success(let entries)?:
-                if entries.isEmpty && !model.scanningWorktrees {
-                    Text("No worktrees").foregroundStyle(.secondary)
+                let list = listedWorktrees(entries, showBlocked: model.showBlockedWorktrees)
+                if list.shown.isEmpty && !model.scanningWorktrees {
+                    Text(entries.isEmpty ? "No worktrees" : "No worktrees that can be removed").foregroundStyle(.secondary)
                 }
-                ForEach(entries) { row($0) }
+                ForEach(list.shown) { row($0) }
+                if list.hiddenCount > 0 {
+                    Text("Hidden: \(list.hiddenCount) that cannot be removed").font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var total: Int64 {
-        if case .success(let entries)? = model.worktrees { return entries.reduce(0) { $0 + $1.size.freeable } }
+        if case .success(let entries)? = model.worktrees {
+            return listedWorktrees(entries, showBlocked: model.showBlockedWorktrees).shown.reduce(0) { $0 + $1.size.freeable }
+        }
         return 0
     }
 

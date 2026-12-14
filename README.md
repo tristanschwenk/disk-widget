@@ -7,8 +7,8 @@ The menu bar always shows the free space on the startup disk (for example `15,02
 Click the label to open the panel:
 
 - **Caches**: the size of the npm, yarn and pnpm caches, the Docker build cache, dangling images, stopped containers, Xcode DerivedData and the Homebrew cache. Each one has a Clean button, and every clean asks for confirmation in the row itself.
-- **Docker images**: every image sorted by size. Images in use show which container uses them and cannot be deleted. Other images can be deleted one by one; nothing is ever forced.
-- **Worktrees**: every linked git worktree of the repositories under the base folder, sorted by size, with its branch, last commit and status: merged (or the GitHub PR state when `gh` is installed), uncommitted changes, unpushed commits, locked. A worktree with no uncommitted change and no unpushed commit can be removed after confirmation; the app runs `git worktree remove` (never `--force`) and keeps the branch. Others show a lock and the reason.
+- **Docker images**: every image sorted by size. Images in use show which container uses them and cannot be deleted. Other images can be deleted one by one; nothing is ever forced. Turn off **Show Docker images in use** in the settings to list only the images that can be deleted.
+- **Worktrees**: every linked git worktree of the repositories under the base folder, sorted by size, with its branch, last commit and status: merged (or the GitHub PR state when `gh` is installed), uncommitted changes, unpushed commits, locked. A worktree with no uncommitted change and no unpushed commit can be removed after confirmation; the app runs `git worktree remove` (never `--force`) and keeps the branch. Others show a lock and the reason; turn off **Show worktrees that cannot be removed** in the settings to hide them.
 - **node_modules**: every `node_modules` folder under a base folder (default `~/Documents`), sorted by size, with the date it was last modified. Folders smaller than 50 MB are hidden (setting). The **Only untouched for 1 month or more** checkbox lists only the projects not modified for that long (setting), still sorted by size; untick it to see every folder again. Each folder can be deleted after confirmation. **Deletion is permanent, there is no Trash**: run `npm install` (or yarn/pnpm) again to restore it.
 
 Docker volumes are never touched.
@@ -102,6 +102,8 @@ The gear button in the panel opens the settings window:
 | Refresh every | 30 s | 10 to 300 s |
 | Hide node_modules under | 50 MB | 0 (show all) to 1000 MB |
 | Not touched for | 1 month | 1 to 365 days, weeks or months |
+| Show Docker images in use | on | |
+| Show worktrees that cannot be removed | on | |
 | Open at login | off | |
 
 Sizes use decimal units, like Finder (1 GB = 1,000,000,000 bytes), and follow your language settings.

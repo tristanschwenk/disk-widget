@@ -21,6 +21,8 @@ final class AppModel {
 
     var images: [DockerImage] = []
     var confirmingImage: String?
+    /// List images a container uses (they cannot be deleted); kept in sync by the settings window.
+    var showImagesInUse = SettingsKey.bool(SettingsKey.showImagesInUse, default: true)
     var deletingImages: Set<String> = []
     var imageErrors: [String: String] = [:]
     /// nil until the first scan.
@@ -41,6 +43,8 @@ final class AppModel {
     /// nil until the first worktree scan.
     var worktrees: Result<[WorktreeEntry], Error>?
     var scanningWorktrees = false
+    /// List worktrees that cannot be removed; kept in sync by the settings window.
+    var showBlockedWorktrees = SettingsKey.bool(SettingsKey.showBlockedWorktrees, default: true)
     var confirmingWorktree: String?
     var removingWorktrees: Set<String> = []
     var worktreeErrors: [String: String] = [:]

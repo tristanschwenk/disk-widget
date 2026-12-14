@@ -72,6 +72,12 @@ public struct DockerImage: Equatable {
     public var rowID: String { "\(id)|\(repository)|\(tag)" }
 }
 
+/// Keeps every image, or only those no container uses when `showInUse` is false, and counts the others.
+public func listedImages(_ images: [DockerImage], showInUse: Bool) -> (shown: [DockerImage], hiddenCount: Int) {
+    let shown = showInUse ? images : images.filter { $0.inUseBy.isEmpty }
+    return (shown, images.count - shown.count)
+}
+
 /// The argument for `docker image rm`: `repository:tag` for a tagged row (removes only that tag),
 /// the image ID for an untagged row. Never used with --force.
 public func removeArgument(for image: DockerImage) -> String {
