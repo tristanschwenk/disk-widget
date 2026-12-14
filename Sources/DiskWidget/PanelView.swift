@@ -14,6 +14,7 @@ struct PanelView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     CacheSectionView(model: model)
                     if model.docker == .running { ImagesSectionView(model: model) }
+                    WorktreesSectionView(model: model)
                     NodeModulesSectionView(model: model)
                 }
                 .padding(12)

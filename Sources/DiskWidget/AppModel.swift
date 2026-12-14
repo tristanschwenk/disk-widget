@@ -32,6 +32,12 @@ final class AppModel {
     var confirmingNodeModules: URL?
     var deletingNodeModules: Set<URL> = []
     var nodeModulesErrors: [URL: String] = [:]
+    /// nil until the first worktree scan.
+    var worktrees: Result<[WorktreeEntry], Error>?
+    var scanningWorktrees = false
+    var confirmingWorktree: String?
+    var removingWorktrees: Set<String> = []
+    var worktreeErrors: [String: String] = [:]
     /// The panel's own window, so key-window notifications of other windows are ignored.
     @ObservationIgnored var panelWindow: NSWindow?
     /// Measured height of the panel's scrolling content (drives the scroll area height).
@@ -44,6 +50,9 @@ final class AppModel {
     /// The base folder the current `nodeModules` result was scanned under; deletes are guarded by it.
     @ObservationIgnored private var resultBase: URL?
     @ObservationIgnored private var imagesGeneration = 0
+    @ObservationIgnored private var worktreeTask: Task<Void, Never>?
+    @ObservationIgnored private var worktreeCancel: CancelFlag?
+    @ObservationIgnored private var worktreeGeneration = 0
 
     @ObservationIgnored private var alert = LowSpaceAlert()
     @ObservationIgnored private var timer: Timer?
@@ -88,6 +97,7 @@ final class AppModel {
         confirming = nil
         confirmingImage = nil
         confirmingNodeModules = nil
+        confirmingWorktree = nil
     }
 
     var baseFolderURL: URL {
@@ -197,6 +207,62 @@ final class AppModel {
             }
             if flag.isCancelled { return }
             await self?.scanFinished(result, base: base, generation: mine)
+        }
+        rescanWorktrees(base: base)
+    }
+
+    // MARK: Worktrees
+
+    /// Cancels a running worktree scan and starts a new one under `base`.
+    private func rescanWorktrees(base: URL) {
+        worktreeCancel?.cancel()
+        worktreeTask?.cancel()
+        worktreeGeneration += 1
+        let mine = worktreeGeneration
+        scanningWorktrees = true
+        let flag = CancelFlag()
+        worktreeCancel = flag
+        let runner = self.runner
+        worktreeTask = Task.detached(priority: .utility) { [weak self] in
+            let result: Result<[WorktreeEntry], Error>
+            do {
+                result = .success(try await scanWorktrees(base: base, runner: runner, shouldContinue: { !flag.isCancelled }))
+            } catch {
+                result = .failure(error)
+            }
+            if flag.isCancelled { return }
+            await self?.worktreesScanned(result, generation: mine)
+        }
+    }
+
+    private func worktreesScanned(_ result: Result<[WorktreeEntry], Error>, generation: Int) {
+        guard generation == worktreeGeneration else { return }
+        worktrees = result
+        scanningWorktrees = false
+    }
+
+    func removeWorktree(_ entry: WorktreeEntry) {
+        let id = entry.id
+        confirmingWorktree = nil
+        worktreeErrors[id] = nil
+        removingWorktrees.insert(id)
+        let runner = self.runner
+        Task { [weak self] in
+            do {
+                try await DiskWidgetCore.removeWorktree(entry, runner: runner)
+                self?.removingWorktrees.remove(id)
+                if case .success(let list)? = self?.worktrees {
+                    self?.worktrees = .success(list.filter { $0.id != id })
+                }
+                if case .success(let list)? = self?.nodeModules {
+                    // node_modules inside the removed worktree are gone too.
+                    self?.nodeModules = .success(list.filter { !$0.url.path.hasPrefix(id + "/") })
+                }
+                self?.refreshDisk()
+            } catch {
+                self?.removingWorktrees.remove(id)
+                self?.worktreeErrors[id] = error.localizedDescription
+            }
         }
     }
 

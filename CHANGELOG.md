@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Worktrees section: every linked git worktree of the repositories under the base folder, sorted by size, with branch, last commit and status (merged or PR state, uncommitted changes, unpushed commits, locked). A worktree with nothing uncommitted and nothing unpushed can be removed with `git worktree remove` after confirmation; its branch is kept.
+
 ## [1.0.0] - 2026-12-14
 
 First release.

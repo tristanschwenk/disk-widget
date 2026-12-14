@@ -1,7 +1,7 @@
 import Foundation
 
 /// Allocated size of a folder, split by whether deleting it frees the space.
-public struct FolderSize: Equatable {
+public struct FolderSize: Equatable, Sendable {
     /// Allocated size of regular files with `st_nlink == 1`.
     public let freeable: Int64
     /// Allocated size of regular files with `st_nlink > 1` (hard links, for example a pnpm store).
