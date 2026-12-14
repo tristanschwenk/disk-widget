@@ -36,6 +36,8 @@ final class AppModel {
     @ObservationIgnored private var scanCancel: CancelFlag?
     @ObservationIgnored private var scanGeneration = 0
     @ObservationIgnored private var scannedBase: String?
+    /// The base folder the current `nodeModules` result was scanned under; deletes are guarded by it.
+    @ObservationIgnored private var resultBase: URL?
     @ObservationIgnored private var imagesGeneration = 0
 
     @ObservationIgnored private var alert = LowSpaceAlert()
@@ -173,12 +175,13 @@ final class AppModel {
                 result = .failure(error)
             }
             if flag.isCancelled { return }
-            await self?.scanFinished(result, generation: mine)
+            await self?.scanFinished(result, base: base, generation: mine)
         }
     }
 
-    private func scanFinished(_ result: Result<[NodeModulesEntry], Error>, generation: Int) {
+    private func scanFinished(_ result: Result<[NodeModulesEntry], Error>, base: URL, generation: Int) {
         guard generation == scanGeneration else { return }
+        resultBase = base
         nodeModules = result
         scanning = false
     }
@@ -186,8 +189,11 @@ final class AppModel {
     func deleteNodeModules(_ entry: NodeModulesEntry) {
         confirmingNodeModules = nil
         nodeModulesErrors[entry.url] = nil
+        guard let base = resultBase else {
+            nodeModulesErrors[entry.url] = "Scan base folder unknown; rescan first"
+            return
+        }
         deletingNodeModules.insert(entry.url)
-        let base = baseFolderURL
         let url = entry.url
         Task.detached(priority: .utility) { [weak self] in
             var failure: String?
