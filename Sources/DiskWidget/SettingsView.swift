@@ -19,9 +19,16 @@ final class SettingsModel {
         self.app = app
         let d = UserDefaults.standard
         baseFolder = d.string(forKey: SettingsKey.baseFolder) ?? SettingsKey.defaultBaseFolder
-        warningGB = SettingsKey.int(SettingsKey.warningGB, default: SettingsKey.defaultWarningGB)
-        criticalGB = SettingsKey.int(SettingsKey.criticalGB, default: SettingsKey.defaultCriticalGB)
-        refreshSeconds = SettingsKey.int(SettingsKey.refreshSeconds, default: SettingsKey.defaultRefreshSeconds)
+        var warning = min(100, max(2, SettingsKey.int(SettingsKey.warningGB, default: SettingsKey.defaultWarningGB)))
+        var critical = min(99, max(1, SettingsKey.int(SettingsKey.criticalGB, default: SettingsKey.defaultCriticalGB)))
+        if critical >= warning { critical = warning - 1 }
+        warning = max(warning, critical + 1)
+        warningGB = warning
+        criticalGB = critical
+        refreshSeconds = min(300, max(10, SettingsKey.int(SettingsKey.refreshSeconds, default: SettingsKey.defaultRefreshSeconds)))
+        d.set(warning, forKey: SettingsKey.warningGB)
+        d.set(critical, forKey: SettingsKey.criticalGB)
+        d.set(refreshSeconds, forKey: SettingsKey.refreshSeconds)
         openAtLogin = LoginItem.isEnabled
         d.set(openAtLogin, forKey: SettingsKey.openAtLogin)
     }
@@ -101,12 +108,12 @@ struct SettingsView: View {
             Stepper(
                 "Warning below: \(settings.warningGB) GB",
                 value: Binding(get: { settings.warningGB }, set: { settings.setWarning($0) }),
-                in: 1...100
+                in: 2...100
             )
             Stepper(
                 "Critical below: \(settings.criticalGB) GB",
                 value: Binding(get: { settings.criticalGB }, set: { settings.setCritical($0) }),
-                in: 1...100
+                in: 1...99
             )
             Stepper(
                 "Refresh every: \(settings.refreshSeconds) s",

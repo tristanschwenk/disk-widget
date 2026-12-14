@@ -19,13 +19,17 @@ enum LoginItem {
         if on {
             do {
                 try SMAppService.mainApp.register()
-                try? removePlist() // never keep both mechanisms
-            } catch {
-                try writePlist()
-            }
+                if SMAppService.mainApp.status != .notRegistered {
+                    try? removePlist() // never keep both mechanisms
+                    return
+                }
+                // .requiresApproval and the like do not start the app at login: use the plist.
+                try? SMAppService.mainApp.unregister()
+            } catch {}
+            try writePlist()
         } else {
             var failure: Error?
-            if SMAppService.mainApp.status == .enabled {
+            if SMAppService.mainApp.status != .notRegistered {
                 do { try SMAppService.mainApp.unregister() } catch { failure = error }
             }
             do { try removePlist() } catch { failure = error }
