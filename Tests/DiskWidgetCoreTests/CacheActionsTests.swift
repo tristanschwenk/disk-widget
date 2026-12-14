@@ -208,16 +208,23 @@ struct CacheActionsTests {
     }
 
     @Test func differentToolsParallel() async {
+        // Overlap, not wall time: a timing threshold failed under load when other suites ran.
         let locks = ToolLocks()
-        let start = Date()
+        let log = Recorder<(Date, Date)>()
         await withTaskGroup(of: Void.self) { group in
             for tool in ["docker", "npm"] {
                 group.addTask {
-                    await locks.run(tool: tool) { try? await Task.sleep(nanoseconds: 300_000_000) }
+                    await locks.run(tool: tool) {
+                        let s = Date()
+                        try? await Task.sleep(nanoseconds: 300_000_000)
+                        log.add((s, Date()))
+                    }
                 }
             }
         }
-        #expect(Date().timeIntervalSince(start) < 0.8 * 0.6)
+        let items = log.all.sorted { $0.0 < $1.0 }
+        #expect(items.count == 2)
+        #expect(items[1].0 < items[0].1)
     }
 
     @Test func lockReleasedAfterThrow() async {

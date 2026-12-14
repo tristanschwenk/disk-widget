@@ -43,11 +43,23 @@ struct WorktreesSectionView: View {
                 ProgressView().controlSize(.small)
             }
         }
+        .help("Merge and push status use your last git fetch; the app never fetches.")
+    }
+
+    private func confirmText(_ entry: WorktreeEntry) -> String {
+        var text = "Remove worktree \(entry.name) (\(formatBytes(entry.size.freeable)))? Runs git worktree remove; "
+        text += entry.branch.map { "branch \($0) is kept." } ?? "its commit is in a remote-tracking branch."
+        let kept = entry.status.ignoredKept
+        if !kept.isEmpty {
+            let shown = kept.prefix(4).joined(separator: ", ")
+            text += " Also deletes ignored files: \(shown)\(kept.count > 4 ? " and \(kept.count - 4) more" : "")."
+        }
+        return text
     }
 
     @ViewBuilder private func row(_ entry: WorktreeEntry) -> some View {
         if model.confirmingWorktree == entry.id {
-            ConfirmRow(text: "Remove worktree \(entry.name) (\(formatBytes(entry.size.freeable)))? Runs git worktree remove; \(entry.branch.map { "branch \($0) is kept" } ?? "the commit stays on the remote").",
+            ConfirmRow(text: confirmText(entry),
                        confirmTitle: "Remove",
                        onCancel: { model.confirmingWorktree = nil },
                        onConfirm: { model.removeWorktree(entry) })
@@ -60,6 +72,10 @@ struct WorktreesSectionView: View {
                         Text(entry.status.summary.joined(separator: " · "))
                             .font(.caption)
                             .foregroundStyle(entry.status.canRemove ? Color.secondary : Color.orange)
+                        if !entry.status.ignoredKept.isEmpty {
+                            Text("ignored files: \(entry.status.ignoredKept.prefix(3).joined(separator: ", "))\(entry.status.ignoredKept.count > 3 ? "…" : "")")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                        }
                     }
                     Spacer()
                     Text(formatBytes(entry.size.freeable)).foregroundStyle(.secondary)

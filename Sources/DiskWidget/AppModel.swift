@@ -220,6 +220,7 @@ final class AppModel {
         worktreeGeneration += 1
         let mine = worktreeGeneration
         scanningWorktrees = true
+        worktreeErrors = [:]
         let flag = CancelFlag()
         worktreeCancel = flag
         let runner = self.runner
@@ -256,7 +257,8 @@ final class AppModel {
                 }
                 if case .success(let list)? = self?.nodeModules {
                     // node_modules inside the removed worktree are gone too.
-                    self?.nodeModules = .success(list.filter { !$0.url.path.hasPrefix(id + "/") })
+                    let root = realPathOrSelf(id) + "/"
+                    self?.nodeModules = .success(list.filter { !realPathOrSelf($0.url.path).hasPrefix(root) })
                 }
                 self?.refreshDisk()
             } catch {

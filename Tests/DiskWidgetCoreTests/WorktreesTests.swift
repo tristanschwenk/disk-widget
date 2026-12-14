@@ -96,18 +96,46 @@ private func makeRepoWithWorktree() throws -> (base: URL, repo: URL, wt: URL) {
     }
 
     @Test func statusRulesAndSummary() {
-        let clean = WorktreeStatus(changes: 0, unpushed: 0, merged: true, pr: nil, locked: false)
+        let clean = WorktreeStatus(changes: 0, unpushed: 0, merge: .merged, pr: nil, locked: false)
         #expect(clean.canRemove)
         #expect(clean.summary == ["merged", "clean"])
-        let dirty = WorktreeStatus(changes: 3, unpushed: 2, merged: false, pr: .open, locked: false)
+        let dirty = WorktreeStatus(changes: 3, unpushed: 2, merge: .notMerged, pr: .open, locked: false)
         #expect(!dirty.canRemove)
         #expect(dirty.summary == ["PR open", "3 changes not committed", "2 commits not pushed"])
-        #expect(!WorktreeStatus(changes: 0, unpushed: 1, merged: false, pr: nil, locked: false).canRemove)
-        let locked = WorktreeStatus(changes: 0, unpushed: 0, merged: false, pr: .closed, locked: true)
+        #expect(dirty.blockReason == "3 changes not committed, 2 commits not pushed")
+        #expect(!WorktreeStatus(changes: 0, unpushed: 1, merge: .notMerged, pr: nil, locked: false).canRemove)
+        let locked = WorktreeStatus(changes: 0, unpushed: 0, merge: .notMerged, pr: .closed, locked: true)
         #expect(!locked.canRemove)
         #expect(locked.summary == ["PR closed", "clean", "locked"])
-        #expect(WorktreeStatus(changes: 1, unpushed: 0, merged: false, pr: nil, locked: false).summary
-            == ["not merged", "1 change not committed"])
+        #expect(WorktreeStatus(changes: 1, unpushed: 0, merge: .noNewCommits, pr: nil, locked: false).summary
+            == ["no new commits", "1 change not committed"])
+        let hidden = WorktreeStatus(changes: 0, unpushed: 0, merge: .merged, pr: nil, locked: false, hiddenFlags: 1)
+        #expect(!hidden.canRemove)
+        #expect(hidden.summary == ["merged", "1 file marked assume-unchanged or skip-worktree"])
+        let unknown = WorktreeStatus.unknown("Timed out after 15 s", locked: false)
+        #expect(!unknown.canRemove)
+        #expect(unknown.summary == ["status unknown: Timed out after 15 s"])
+        #expect(unknown.blockReason == "status unknown (Timed out after 15 s)")
+        // Ignored files do not block removal; they are named in the confirmation.
+        #expect(WorktreeStatus(changes: 0, unpushed: 0, merge: .merged, pr: nil, locked: false, ignoredKept: [".env"]).canRemove)
+    }
+
+    @Test func preciousIgnoredSkipsRebuildableOutput() {
+        let text = """
+        !! .env
+        !! node_modules/
+        !! web/.nuxt/
+        !! data/dev.sqlite
+        !! "my notes.md"
+        !! dist/
+        !! npm-debug.log
+        ?? new.txt
+        """
+        #expect(preciousIgnored(text) == [".env", "data/dev.sqlite", "my notes.md"])
+    }
+
+    @Test func hiddenFlagsCountAssumeUnchangedAndSkipWorktree() {
+        #expect(hiddenFlagCount("H a.txt\nh b.txt\nS c.txt\nH d.txt\n") == 2)
     }
 
     @Test func findsReposWithoutDescendingIntoThem() throws {
@@ -131,9 +159,10 @@ private func makeRepoWithWorktree() throws -> (base: URL, repo: URL, wt: URL) {
         var e = try #require(entries.first)
         #expect(e.url.path == wt.path)
         #expect(e.mainRepo.path == repo.path)
-        #expect(e.name == "app-wt", "name=\(e.name) url=\(e.url.path) base=\(base.path)")
+        #expect(e.name == "app-wt")
         #expect(e.branch == "feat")
-        #expect(e.status == WorktreeStatus(changes: 0, unpushed: 0, merged: true, pr: nil, locked: false))
+        // A branch just created from main is an ancestor of origin/main but has no commits of its own.
+        #expect(e.status == WorktreeStatus(changes: 0, unpushed: 0, merge: .noNewCommits, pr: nil, locked: false))
         #expect(e.size.freeable >= 5000)
         #expect(e.lastCommit != nil)
 
@@ -145,7 +174,7 @@ private func makeRepoWithWorktree() throws -> (base: URL, repo: URL, wt: URL) {
         e = try #require(entries.first)
         #expect(e.status.changes == 1)
         #expect(e.status.unpushed == 1)
-        #expect(e.status.merged == false)
+        #expect(e.status.merge == .notMerged)
         #expect(!e.status.canRemove)
     }
 
@@ -193,5 +222,130 @@ private func makeRepoWithWorktree() throws -> (base: URL, repo: URL, wt: URL) {
         await #expect(throws: WorktreeError.notAWorktree) {
             try await removeWorktree(stranger, runner: runner)
         }
+    }
+
+    @Test func mergedBranchWithOwnCommits() async throws {
+        let (base, repo, wt) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try write(wt.appending(path: "f.txt"), "f")
+        try git(wt, "add", "f.txt")
+        try git(wt, "commit", "-q", "-m", "feature")
+        try git(repo, "merge", "-q", "--ff-only", "feat")
+        try git(repo, "push", "-q", "origin", "main")
+        let e = try #require(try await scanWorktrees(base: base, runner: runner).first)
+        #expect(e.status.merge == .merged)
+        #expect(e.status.canRemove)
+    }
+
+    @Test func untrackedFileBlocksEvenWithShowUntrackedNo() async throws {
+        let (base, repo, wt) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try git(repo, "config", "status.showUntrackedFiles", "no")
+        try write(wt.appending(path: "sub/untracked.txt"), "u")
+        let e = try #require(try await scanWorktrees(base: base, runner: runner).first)
+        #expect(e.status.changes == 1)
+        #expect(!e.status.canRemove)
+        await #expect(throws: WorktreeError.self) { try await removeWorktree(e, runner: runner) }
+        #expect(FileManager.default.fileExists(atPath: wt.appending(path: "sub/untracked.txt").path))
+    }
+
+    @Test func assumeUnchangedEditBlocksRemoval() async throws {
+        let (base, _, wt) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try git(wt, "update-index", "--assume-unchanged", "a.txt")
+        try write(wt.appending(path: "a.txt"), "edited")
+        let e = try #require(try await scanWorktrees(base: base, runner: runner).first)
+        #expect(e.status.changes == 0)
+        #expect(e.status.hiddenFlags == 1)
+        #expect(!e.status.canRemove)
+        await #expect(throws: WorktreeError.notRemovable("1 file marked assume-unchanged or skip-worktree")) {
+            try await removeWorktree(e, runner: runner)
+        }
+    }
+
+    @Test func ignoredEnvIsListedNodeModulesIsNot() async throws {
+        let (base, repo, wt) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try write(repo.appending(path: ".gitignore"), "node_modules/\n.env\n")
+        try git(repo, "commit", "-q", "-am", "ignore env")
+        try git(repo, "push", "-q", "origin", "main")
+        try git(wt, "merge", "-q", "--ff-only", "main")
+        try write(wt.appending(path: ".env"), "LOCAL=1")
+        try write(wt.appending(path: "node_modules/p/i.js"), "x")
+        let e = try #require(try await scanWorktrees(base: base, runner: runner).first)
+        #expect(e.status.ignoredKept == [".env"])
+        #expect(e.status.canRemove)
+    }
+
+    @Test func detachedHeadPushedVsLocalOnly() async throws {
+        let (base, repo, wt) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try git(wt, "checkout", "-q", "--detach")
+        var e = try #require(try await scanWorktrees(base: base, runner: runner).first)
+        #expect(e.branch == nil)
+        #expect(e.status.canRemove)
+        try write(wt.appending(path: "d.txt"), "d")
+        try git(wt, "add", "d.txt")
+        try git(wt, "commit", "-q", "-m", "detached work")
+        e = try #require(try await scanWorktrees(base: base, runner: runner).first)
+        #expect(e.status.unpushed == 1)
+        #expect(!e.status.canRemove)
+        _ = repo
+    }
+
+    @Test func repoWithoutRemoteNeverOffersRemoval() async throws {
+        let base = try makeBase()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let repo = base.appending(path: "solo")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        try git(repo, "init", "-q", "-b", "main")
+        try write(repo.appending(path: "a.txt"), "a")
+        try git(repo, "add", ".")
+        try git(repo, "commit", "-q", "-m", "init")
+        try git(repo, "worktree", "add", "-q", "-b", "x", base.appending(path: "solo-wt").path)
+        let e = try #require(try await scanWorktrees(base: base, runner: runner).first)
+        #expect(e.status.unpushed == 1)
+        #expect(!e.status.canRemove)
+    }
+
+    @Test func pathWithSpacesAndUnicode() async throws {
+        let (base, repo, _) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let odd = base.appending(path: "dossier été/wt 2")
+        try FileManager.default.createDirectory(at: odd.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try git(repo, "worktree", "add", "-q", "-b", "odd", odd.path)
+        let entries = try await scanWorktrees(base: base, runner: runner)
+        let e = try #require(entries.first { $0.branch == "odd" })
+        #expect(e.name == "dossier été/wt 2")
+        try await removeWorktree(e, runner: runner)
+        #expect(!FileManager.default.fileExists(atPath: odd.path))
+    }
+
+    @Test func gitMissingIsAnErrorNotAnEmptyList() async throws {
+        let base = try makeBase()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let noGit = ProcessRunner(searchPath: [base.path])
+        await #expect(throws: CommandError.notFound("git")) {
+            _ = try await scanWorktrees(base: base, runner: noGit)
+        }
+    }
+
+    @Test func failingStatusKeepsRowAsUnknown() async throws {
+        let (base, _, wt) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let failing = FailStatusRunner(inner: runner)
+        let e = try #require(try await scanWorktrees(base: base, runner: failing).first)
+        #expect(e.url.path == wt.path)
+        #expect(e.status.error == "Timed out after 15 s")
+        #expect(!e.status.canRemove)
+    }
+}
+
+/// Real git, except that `git status` times out.
+private struct FailStatusRunner: CommandRunning {
+    let inner: ProcessRunner
+    func run(_ tool: String, _ args: [String], timeout: TimeInterval) async throws -> CommandResult {
+        if tool == "git", args.contains("status") { throw CommandError.timedOut(seconds: 15) }
+        return try await inner.run(tool, args, timeout: timeout)
     }
 }
