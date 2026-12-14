@@ -1,0 +1,126 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// Settings state lives here (not in @State, which does not compile on this toolchain).
+/// Every write goes to UserDefaults through `SettingsKey`, then tells the app model.
+@MainActor @Observable
+final class SettingsModel {
+    var baseFolder: String
+    var warningGB: Int
+    var criticalGB: Int
+    var refreshSeconds: Int
+    var openAtLogin: Bool
+    var loginError: String?
+
+    @ObservationIgnored private let app: AppModel
+
+    init(app: AppModel) {
+        self.app = app
+        let d = UserDefaults.standard
+        baseFolder = d.string(forKey: SettingsKey.baseFolder) ?? SettingsKey.defaultBaseFolder
+        warningGB = SettingsKey.int(SettingsKey.warningGB, default: SettingsKey.defaultWarningGB)
+        criticalGB = SettingsKey.int(SettingsKey.criticalGB, default: SettingsKey.defaultCriticalGB)
+        refreshSeconds = SettingsKey.int(SettingsKey.refreshSeconds, default: SettingsKey.defaultRefreshSeconds)
+        openAtLogin = LoginItem.isEnabled
+        d.set(openAtLogin, forKey: SettingsKey.openAtLogin)
+    }
+
+    /// Re-reads the real login state when the window opens.
+    func syncLogin() {
+        openAtLogin = LoginItem.isEnabled
+        UserDefaults.standard.set(openAtLogin, forKey: SettingsKey.openAtLogin)
+    }
+
+    func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: (baseFolder as NSString).expandingTildeInPath)
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url, url.path != baseFolder else { return }
+        baseFolder = url.path
+        UserDefaults.standard.set(url.path, forKey: SettingsKey.baseFolder)
+        app.rescan()
+    }
+
+    /// Warning stays above critical: moving one pushes the other along.
+    func setWarning(_ value: Int) {
+        let v = min(100, max(2, value))
+        warningGB = v
+        if criticalGB >= v { criticalGB = v - 1 }
+        saveThresholds()
+    }
+
+    func setCritical(_ value: Int) {
+        let v = min(99, max(1, value))
+        criticalGB = v
+        if warningGB <= v { warningGB = v + 1 }
+        saveThresholds()
+    }
+
+    private func saveThresholds() {
+        let d = UserDefaults.standard
+        d.set(warningGB, forKey: SettingsKey.warningGB)
+        d.set(criticalGB, forKey: SettingsKey.criticalGB)
+        app.refreshDisk()
+    }
+
+    func setRefresh(_ value: Int) {
+        refreshSeconds = min(300, max(10, value))
+        UserDefaults.standard.set(refreshSeconds, forKey: SettingsKey.refreshSeconds)
+        app.rescheduleTimer()
+    }
+
+    func setOpenAtLogin(_ on: Bool) {
+        do {
+            try LoginItem.set(on)
+            loginError = nil
+        } catch {
+            loginError = "Could not change open at login: \(error.localizedDescription)"
+        }
+        syncLogin()
+    }
+}
+
+struct SettingsView: View {
+    let settings: SettingsModel
+
+    var body: some View {
+        Form {
+            LabeledContent("Base folder") {
+                HStack {
+                    Text(settings.baseFolder)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundStyle(.secondary)
+                    Button("Choose...") { settings.chooseFolder() }
+                }
+            }
+            Stepper(
+                "Warning below: \(settings.warningGB) GB",
+                value: Binding(get: { settings.warningGB }, set: { settings.setWarning($0) }),
+                in: 1...100
+            )
+            Stepper(
+                "Critical below: \(settings.criticalGB) GB",
+                value: Binding(get: { settings.criticalGB }, set: { settings.setCritical($0) }),
+                in: 1...100
+            )
+            Stepper(
+                "Refresh every: \(settings.refreshSeconds) s",
+                value: Binding(get: { settings.refreshSeconds }, set: { settings.setRefresh($0) }),
+                in: 10...300,
+                step: 10
+            )
+            Toggle("Open at login", isOn: Binding(get: { settings.openAtLogin }, set: { settings.setOpenAtLogin($0) }))
+            if let error = settings.loginError {
+                Text(error).font(.callout).foregroundStyle(.red)
+            }
+        }
+        .padding(20)
+        .frame(width: 440)
+        .onAppear { settings.syncLogin() }
+    }
+}

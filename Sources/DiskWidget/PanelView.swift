@@ -4,6 +4,7 @@ import SwiftUI
 
 struct PanelView: View {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -19,8 +20,15 @@ struct PanelView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
-            // The gear button for settings arrives with Task 10.
             HStack {
+                Button {
+                    openWindow(id: "settings")
+                    NSApp.activate(ignoringOtherApps: true)
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .help("Settings")
+                .accessibilityLabel("Settings")
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
             }

@@ -5,7 +5,14 @@ import SwiftUI
 @main
 struct DiskWidgetApp: App {
     // A plain let, not @State: the SwiftUI macro plugin is missing from the Command Line Tools.
-    private let model = AppModel()
+    private let model: AppModel
+    private let settings: SettingsModel
+
+    init() {
+        let model = AppModel()
+        self.model = model
+        settings = SettingsModel(app: model)
+    }
 
     var body: some Scene {
         MenuBarExtra {
@@ -14,6 +21,11 @@ struct DiskWidgetApp: App {
             MenuBarLabel(disk: model.disk, level: model.level)
         }
         .menuBarExtraStyle(.window)
+
+        Window("Disk Widget Settings", id: "settings") {
+            SettingsView(settings: settings)
+        }
+        .windowResizability(.contentSize)
     }
 }
 

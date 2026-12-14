@@ -53,6 +53,12 @@ final class AppModel {
     init() {
         Notifier.requestAuthorization()
         refreshDisk()
+        rescheduleTimer()
+    }
+
+    /// Invalidates the refresh timer and starts a new one from the stored interval.
+    func rescheduleTimer() {
+        timer?.invalidate()
         let seconds = max(1, SettingsKey.int(SettingsKey.refreshSeconds, default: SettingsKey.defaultRefreshSeconds))
         timer = Timer.scheduledTimer(withTimeInterval: TimeInterval(seconds), repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshDisk() }
