@@ -25,10 +25,11 @@ final class SettingsModel {
         warning = max(warning, critical + 1)
         warningGB = warning
         criticalGB = critical
-        refreshSeconds = min(300, max(10, SettingsKey.int(SettingsKey.refreshSeconds, default: SettingsKey.defaultRefreshSeconds)))
+        let refresh = min(300, max(10, SettingsKey.int(SettingsKey.refreshSeconds, default: SettingsKey.defaultRefreshSeconds)))
+        refreshSeconds = refresh
         d.set(warning, forKey: SettingsKey.warningGB)
         d.set(critical, forKey: SettingsKey.criticalGB)
-        d.set(refreshSeconds, forKey: SettingsKey.refreshSeconds)
+        d.set(refresh, forKey: SettingsKey.refreshSeconds)
         openAtLogin = LoginItem.isEnabled
         d.set(openAtLogin, forKey: SettingsKey.openAtLogin)
     }
