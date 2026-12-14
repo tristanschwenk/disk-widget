@@ -17,16 +17,21 @@ enum LoginItem {
 
     static func set(_ on: Bool) throws {
         if on {
+            var registerError: Error?
+            do { try SMAppService.mainApp.register() } catch { registerError = error }
+            if registerError == nil, SMAppService.mainApp.status == .enabled {
+                try? removePlist() // never keep both mechanisms
+                return
+            }
+            // Register threw or left the status at .requiresApproval (or similar): the app would
+            // not start at login, so drop the registration and use the LaunchAgent plist.
+            try? SMAppService.mainApp.unregister()
             do {
-                try SMAppService.mainApp.register()
-                if SMAppService.mainApp.status != .notRegistered {
-                    try? removePlist() // never keep both mechanisms
-                    return
-                }
-                // .requiresApproval and the like do not start the app at login: use the plist.
-                try? SMAppService.mainApp.unregister()
-            } catch {}
-            try writePlist()
+                try writePlist()
+            } catch {
+                let first = registerError.map { "Login item: \($0.localizedDescription). " } ?? "Login item needs approval in System Settings. "
+                throw LoginItemError(message: first + "LaunchAgent: \(error.localizedDescription)")
+            }
         } else {
             var failure: Error?
             if SMAppService.mainApp.status != .notRegistered {
@@ -56,4 +61,9 @@ enum LoginItem {
         let url = plistURL
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
     }
+}
+
+struct LoginItemError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
 }
