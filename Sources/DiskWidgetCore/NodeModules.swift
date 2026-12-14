@@ -19,9 +19,16 @@ public struct NodeModulesEntry: Identifiable, Equatable {
     public var mostlyLinked: Bool { size.linked > size.freeable }
 }
 
-public enum ScanError: Error {
+public enum ScanError: Error, LocalizedError {
     case baseMissing(URL)
     case baseUnreadable(URL)
+
+    public var errorDescription: String? {
+        switch self {
+        case .baseMissing(let url): return "Folder not found: \(url.path)"
+        case .baseUnreadable(let url): return "No permission to read \(url.path)"
+        }
+    }
 }
 
 private func isDirectory(_ url: URL, followLinks: Bool) -> Bool {
@@ -32,7 +39,8 @@ private func isDirectory(_ url: URL, followLinks: Bool) -> Bool {
 
 /// Finds top-level `node_modules` folders under `base`, at most `maxDepth` levels below it.
 /// Does not descend into a match, skips hidden folders, does not follow symbolic links.
-public func findNodeModules(base: URL, maxDepth: Int = 8) throws -> [URL] {
+public func findNodeModules(base: URL, maxDepth: Int = 8,
+                            shouldContinue: @escaping @Sendable () -> Bool = { true }) throws -> [URL] {
     // The base itself may be a link (for example a folder alias); children are never followed.
     guard isDirectory(base, followLinks: true) else { throw ScanError.baseMissing(base) }
     let fm = FileManager.default
@@ -40,9 +48,11 @@ public func findNodeModules(base: URL, maxDepth: Int = 8) throws -> [URL] {
         throw ScanError.baseUnreadable(base)
     }
     var found: [URL] = []
+    var cancelled = false
     func walk(_ dir: URL, depth: Int) {
-        guard depth <= maxDepth,
-              let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
+        guard !cancelled, depth <= maxDepth else { return }
+        if !shouldContinue() { cancelled = true; return }
+        guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
         for name in names {
             if name.hasPrefix(".") { continue }
             let child = dir.appending(path: name)
@@ -55,22 +65,31 @@ public func findNodeModules(base: URL, maxDepth: Int = 8) throws -> [URL] {
         }
     }
     walk(base, depth: 1)
+    if cancelled { throw CancellationError() }
     return found
 }
 
-/// Finds and measures every top-level `node_modules` under `base`, largest freeable size first.
-public func scanNodeModules(base: URL, maxDepth: Int = 8) throws -> [NodeModulesEntry] {
+/// Finds and measures every top-level `node_modules` under `base` (in parallel), largest freeable size first.
+/// Throws `CancellationError` when `shouldContinue` returns false.
+public func scanNodeModules(base: URL, maxDepth: Int = 8,
+                            shouldContinue: @escaping @Sendable () -> Bool = { true }) throws -> [NodeModulesEntry] {
     let basePath = base.standardizedFileURL.path
-    let urls = try findNodeModules(base: base, maxDepth: maxDepth)
-    let entries = urls.map { url -> NodeModulesEntry in
+    let urls = try findNodeModules(base: base, maxDepth: maxDepth, shouldContinue: shouldContinue)
+    let lock = NSLock()
+    var results = [NodeModulesEntry?](repeating: nil, count: urls.count)
+    DispatchQueue.concurrentPerform(iterations: urls.count) { i in
+        let url = urls[i]
         let project = url.deletingLastPathComponent()
         var relative = project.standardizedFileURL.path
         if relative.hasPrefix(basePath) { relative.removeFirst(basePath.count) }
         while relative.hasPrefix("/") { relative.removeFirst() }
-        return NodeModulesEntry(url: url, projectPath: relative, size: measureFolder(url),
-                                lastModified: projectModified(project))
+        let entry = NodeModulesEntry(url: url, projectPath: relative,
+                                     size: measureFolder(url, shouldContinue: shouldContinue),
+                                     lastModified: projectModified(project))
+        lock.lock(); results[i] = entry; lock.unlock()
     }
-    return entries.sorted { $0.size.freeable > $1.size.freeable }
+    if !shouldContinue() { throw CancellationError() }
+    return results.compactMap { $0 }.sorted { $0.size.freeable > $1.size.freeable }
 }
 
 private func projectModified(_ project: URL) -> Date {

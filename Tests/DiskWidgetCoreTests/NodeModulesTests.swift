@@ -90,4 +90,39 @@ private func write(_ url: URL, bytes: Int) throws {
     @Test func missingBaseThrows() {
         #expect(throws: ScanError.self) { try scanNodeModules(base: URL(fileURLWithPath: "/nope-\(UUID())")) }
     }
+
+    @Test func cancelledScanThrows() throws {
+        let base = try makeBase()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try write(base.appending(path: "a/node_modules/f"), bytes: 1000)
+        #expect(throws: CancellationError.self) { try scanNodeModules(base: base, shouldContinue: { false }) }
+        #expect(throws: CancellationError.self) { try findNodeModules(base: base, shouldContinue: { false }) }
+    }
+
+    @Test func missingBaseCase() throws {
+        let missing = URL(fileURLWithPath: "/nope-\(UUID())")
+        do { _ = try scanNodeModules(base: missing); Issue.record("no throw") }
+        catch ScanError.baseMissing(let u) { #expect(u == missing) }
+    }
+
+    @Test func fileAsBaseIsMissing() throws {
+        let base = try makeBase()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let file = base.appending(path: "f")
+        try write(file, bytes: 10)
+        do { _ = try scanNodeModules(base: file); Issue.record("no throw") }
+        catch ScanError.baseMissing(let u) { #expect(u == file) }
+    }
+
+    @Test func unreadableBase() throws {
+        let base = try makeBase()
+        let locked = base.appending(path: "locked")
+        try mkdir(locked)
+        chmod(locked.path, 0o000)
+        defer { chmod(locked.path, 0o755); try? FileManager.default.removeItem(at: base) }
+        do { _ = try scanNodeModules(base: locked); Issue.record("no throw") }
+        catch ScanError.baseUnreadable(let u) { #expect(u == locked) }
+        #expect(ScanError.baseUnreadable(locked).errorDescription == "No permission to read \(locked.path)")
+        #expect(ScanError.baseMissing(locked).errorDescription == "Folder not found: \(locked.path)")
+    }
 }
