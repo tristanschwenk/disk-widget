@@ -12,7 +12,7 @@ public struct CommandResult: Sendable {
     }
 }
 
-public enum CommandError: Error {
+public enum CommandError: Error, Equatable {
     case notFound(String)
     case timedOut(seconds: Int)
 }
@@ -124,10 +124,15 @@ public struct ProcessRunner: CommandRunning {
 
         process.waitUntilExit()
         timer.cancel()
-        group.wait()
 
         lock.lock(); let didTimeOut = timedOut; lock.unlock()
-        if didTimeOut { throw CommandError.timedOut(seconds: Int(timeout.rounded(.up))) }
+        if didTimeOut {
+            // A grandchild may still hold the pipes open; do not wait for it past a short grace period.
+            // The reader threads are left to finish on their own when the pipes close.
+            _ = group.wait(timeout: .now() + 2)
+            throw CommandError.timedOut(seconds: Int(timeout.rounded(.up)))
+        }
+        group.wait()
         return CommandResult(
             exitCode: process.terminationStatus,
             stdout: String(decoding: outData, as: UTF8.self),

@@ -9,13 +9,13 @@ struct CommandRunnerTests {
     }
 
     @Test func missingToolThrowsNotFound() async {
-        await #expect(throws: CommandError.self) {
+        await #expect(throws: CommandError.notFound("pnpm-nope")) {
             try await ProcessRunner(searchPath: ["/bin"]).run("pnpm-nope", [], timeout: 5)
         }
     }
 
     @Test func missingAbsolutePathThrowsNotFound() async {
-        await #expect(throws: CommandError.self) {
+        await #expect(throws: CommandError.notFound("/nope/pnpm-nope")) {
             try await ProcessRunner(searchPath: ["/bin"]).run("/nope/pnpm-nope", [], timeout: 5)
         }
     }
@@ -30,8 +30,16 @@ struct CommandRunnerTests {
 
     @Test func timeoutKillsProcess() async {
         let start = Date()
-        await #expect(throws: CommandError.self) {
+        await #expect(throws: CommandError.timedOut(seconds: 1)) {
             try await ProcessRunner(searchPath: ["/bin"]).run("sleep", ["30"], timeout: 1)
+        }
+        #expect(Date().timeIntervalSince(start) < 5)
+    }
+
+    @Test func timeoutReturnsEvenWhenGrandchildHoldsPipes() async {
+        let start = Date()
+        await #expect(throws: CommandError.timedOut(seconds: 1)) {
+            try await ProcessRunner(searchPath: ["/bin"]).run("sh", ["-c", "sleep 30 & wait"], timeout: 1)
         }
         #expect(Date().timeIntervalSince(start) < 5)
     }
