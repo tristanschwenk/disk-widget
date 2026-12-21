@@ -125,7 +125,8 @@ private func git(_ dir: URL, _ args: String...) throws {
     @Test func nodeModulesBadArgumentIsRefused() async throws {
         let ctx = context()
         for args: [String: JSONValue] in [["min_mb": .string("big")], ["min_mb": .number(-1)],
-                                          ["untouched_days": .string("x")], ["untouched_days": .number(1.5)]] {
+                                          ["untouched_days": .string("x")], ["untouched_days": .number(1.5)],
+                                          ["min_mb": .number(1e13)], ["untouched_days": .number(1e12)]] {
             let name = args.keys.first!
             do {
                 _ = try await call(ctx, "list_node_modules", args)

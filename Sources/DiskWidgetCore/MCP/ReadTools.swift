@@ -11,10 +11,10 @@ private func bytes(_ n: Int64) -> JSONValue { .number(Double(n)) }
 
 /// An optional non-negative whole number argument. Absent (or null) gives nil; any other type, a
 /// fraction or a negative number is refused, naming the argument.
-private func optionalCount(_ args: [String: JSONValue], _ name: String) throws -> Int? {
+private func optionalCount(_ args: [String: JSONValue], _ name: String, max: Int) throws -> Int? {
     guard let v = args[name], v != .null else { return nil }
-    guard let n = v.intValue, n >= 0 else {
-        throw ToolRefusal(message: "Argument \(name) must be a whole number, 0 or more.")
+    guard let n = v.intValue, n >= 0, n <= max else {
+        throw ToolRefusal(message: "Argument \(name) must be a whole number from 0 to \(max).")
     }
     return n
 }
@@ -121,8 +121,8 @@ public func readTools(_ ctx: MCPContext) -> [MCPTool] {
                                            "description": .string("Only projects not modified for this many days. Absent means no age filter.")]),
             ]), readOnly: true,
             call: { args in
-                let minMB = try optionalCount(args, "min_mb")
-                let days = try optionalCount(args, "untouched_days")
+                let minMB = try optionalCount(args, "min_mb", max: 10_000_000)
+                let days = try optionalCount(args, "untouched_days", max: 36_500)
                 let settings = ctx.settings()
                 let minBytes = minMB.map { Int64($0) * SettingsKey.bytesPerMB } ?? settings.minNodeModulesBytes
                 let all: [NodeModulesEntry]
@@ -131,7 +131,9 @@ public func readTools(_ ctx: MCPContext) -> [MCPTool] {
                 }
                 var kept = largeNodeModules(all, minBytes: minBytes).shown
                 if let days {
-                    let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+                    guard let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) else {
+                        throw ToolRefusal(message: "Argument untouched_days is out of range.")
+                    }
                     kept = untouchedNodeModules(kept, before: cutoff)
                 }
                 let rows = kept.prefix(listCap).map { e in
