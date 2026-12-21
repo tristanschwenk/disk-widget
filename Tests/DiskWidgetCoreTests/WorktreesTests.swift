@@ -492,6 +492,15 @@ private func makeWorktreeWithIgnoredFiles() throws -> (base: URL, repo: URL, wt:
             _ = try await findWorktree(path: repo.path, base: base.appending(path: "missing"), runner: runner)
         }
     }
+
+    @Test func findWorktreeReportsRunnerErrorsNotNotAWorktree() async throws {
+        let (base, _, wt) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let noGit = ProcessRunner(searchPath: [base.appending(path: "empty").path])
+        await #expect(throws: CommandError.notFound("git")) {
+            _ = try await findWorktree(path: wt.path, base: base, runner: noGit)
+        }
+    }
 }
 
 /// Real git, except that `git status` times out.

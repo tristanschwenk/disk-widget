@@ -355,6 +355,28 @@ private func measureOffPool(_ url: URL, shouldContinue: @escaping @Sendable () -
     }
 }
 
+/// The entry for one linked worktree: status (unknown when git cannot read it), last commit date
+/// and size. Shared by the scan and `findWorktree` so both report the same status.
+private func makeEntry(_ ref: WorktreeRef, repo: URL, defaultBranch: String?, base: URL, runner: CommandRunning,
+                       lookUpPR: Bool, shouldContinue: @escaping @Sendable () -> Bool) async -> WorktreeEntry {
+    let url = URL(fileURLWithPath: ref.path, isDirectory: true)
+    let status: WorktreeStatus
+    do {
+        status = try await worktreeStatus(ref, repo: repo, defaultBranch: defaultBranch,
+                                          runner: runner, lookUpPR: lookUpPR)
+    } catch {
+        status = .unknown(error.localizedDescription, locked: ref.locked)
+    }
+    var last: Date?
+    if let r = try? await gitOK(runner, url, ["log", "-1", "--format=%ct"]),
+       let seconds = TimeInterval(trimmed(r)) {
+        last = Date(timeIntervalSince1970: seconds)
+    }
+    let size = await measureOffPool(url, shouldContinue: shouldContinue)
+    return WorktreeEntry(url: url, mainRepo: repo, name: displayName(ref.path, base: base),
+                         branch: ref.branch, status: status, size: size, lastCommit: last)
+}
+
 /// Every linked worktree of every repository under `base`, largest first, at most 4 at a time.
 /// Worktrees git reports as prunable (folder gone) are skipped. A worktree whose status git cannot
 /// read stays in the list with an unknown status. Throws when the base folder is missing or git
@@ -385,22 +407,8 @@ public func scanWorktrees(base: URL, runner: CommandRunning, lookUpPR: Bool = tr
                         inner.addTask {
                             await gate.run {
                                 guard shouldContinue() else { return nil }
-                                let url = URL(fileURLWithPath: ref.path, isDirectory: true)
-                                let status: WorktreeStatus
-                                do {
-                                    status = try await worktreeStatus(ref, repo: repo, defaultBranch: found.defaultBranch,
-                                                                      runner: runner, lookUpPR: lookUpPR)
-                                } catch {
-                                    status = .unknown(error.localizedDescription, locked: ref.locked)
-                                }
-                                var last: Date?
-                                if let r = try? await gitOK(runner, url, ["log", "-1", "--format=%ct"]),
-                                   let seconds = TimeInterval(trimmed(r)) {
-                                    last = Date(timeIntervalSince1970: seconds)
-                                }
-                                let size = await measureOffPool(url, shouldContinue: shouldContinue)
-                                return WorktreeEntry(url: url, mainRepo: repo, name: displayName(ref.path, base: base),
-                                                     branch: ref.branch, status: status, size: size, lastCommit: last)
+                                return await makeEntry(ref, repo: repo, defaultBranch: found.defaultBranch, base: base,
+                                                       runner: runner, lookUpPR: lookUpPR, shouldContinue: shouldContinue)
                             }
                         }
                     }
@@ -426,11 +434,12 @@ public func findWorktree(path: String, base: URL, runner: CommandRunning) async 
     let target = realPathOrSelf(path)
     let targetURL = URL(fileURLWithPath: target, isDirectory: true)
     var isDir: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: target, isDirectory: &isDir), isDir.boolValue,
-          let r = try? await git(runner, targetURL, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
-          r.exitCode == 0 else {
+    guard FileManager.default.fileExists(atPath: target, isDirectory: &isDir), isDir.boolValue else {
         throw WorktreeError.notAWorktree
     }
+    // Runner errors (git missing, timeout) propagate; only a git refusal means "not a worktree".
+    let r = try await git(runner, targetURL, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+    guard r.exitCode == 0 else { throw WorktreeError.notAWorktree }
     // A repository with a working tree keeps its data in `<repo>/.git`; a bare one has no main
     // worktree to run from and is not scanned either.
     let commonDir = URL(fileURLWithPath: realPathOrSelf(trimmed(r.stdout)), isDirectory: true)
@@ -447,22 +456,8 @@ public func findWorktree(path: String, base: URL, runner: CommandRunning) async 
           !ref.prunable else {
         throw WorktreeError.notAWorktree
     }
-    let url = URL(fileURLWithPath: ref.path, isDirectory: true)
-    let status: WorktreeStatus
-    do {
-        status = try await worktreeStatus(ref, repo: repo, defaultBranch: await defaultRemoteBranch(runner, repo: repo),
-                                          runner: runner, lookUpPR: false)
-    } catch {
-        status = .unknown(error.localizedDescription, locked: ref.locked)
-    }
-    var last: Date?
-    if let out = try? await gitOK(runner, url, ["log", "-1", "--format=%ct"]),
-       let seconds = TimeInterval(trimmed(out)) {
-        last = Date(timeIntervalSince1970: seconds)
-    }
-    let size = await measureOffPool(url, shouldContinue: { true })
-    return WorktreeEntry(url: url, mainRepo: repo, name: displayName(ref.path, base: base),
-                         branch: ref.branch, status: status, size: size, lastCommit: last)
+    return await makeEntry(ref, repo: repo, defaultBranch: await defaultRemoteBranch(runner, repo: repo), base: base,
+                           runner: runner, lookUpPR: false, shouldContinue: { true })
 }
 
 /// Removes a linked worktree with `git worktree remove` (never `--force`). Re-reads the worktree
