@@ -7,7 +7,7 @@ private func iso(_ date: Date?) -> JSONValue {
     return .string(ISO8601DateFormatter().string(from: date))
 }
 
-private func bytes(_ n: Int64) -> JSONValue { .number(Double(n)) }
+func bytes(_ n: Int64) -> JSONValue { .number(Double(n)) }
 
 /// An optional non-negative whole number argument. Absent (or null) gives nil; any other type, a
 /// fraction or a negative number is refused, naming the argument.
@@ -19,7 +19,7 @@ private func optionalCount(_ args: [String: JSONValue], _ name: String, max: Int
     return n
 }
 
-private func objectSchema(_ properties: [String: JSONValue]) -> JSONValue {
+func objectSchema(_ properties: [String: JSONValue]) -> JSONValue {
     .object([
         "type": .string("object"),
         "properties": .object(properties),
@@ -27,13 +27,18 @@ private func objectSchema(_ properties: [String: JSONValue]) -> JSONValue {
     ])
 }
 
-/// Runs the blocking node_modules scan off the cooperative thread pool.
-private func scanNodeModulesOffPool(base: URL) async throws -> [NodeModulesEntry] {
+/// Runs blocking file system work off the cooperative thread pool.
+func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
     try await withCheckedThrowingContinuation { cont in
         DispatchQueue.global(qos: .utility).async {
-            cont.resume(with: Result { try scanNodeModules(base: base) })
+            cont.resume(with: Result { try work() })
         }
     }
+}
+
+/// Runs the blocking node_modules scan off the cooperative thread pool.
+private func scanNodeModulesOffPool(base: URL) async throws -> [NodeModulesEntry] {
+    try await offPool { try scanNodeModules(base: base) }
 }
 
 public func readTools(_ ctx: MCPContext) -> [MCPTool] {
