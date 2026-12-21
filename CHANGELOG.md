@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-21
+
 ### Added
 
 - MCP server `disk-widget-mcp` inside the app bundle. Agents can read free space, caches, Docker images, `node_modules` and worktrees, and run the same cleanups as the panel, with the same guards.
@@ -49,7 +51,8 @@ First release.
 - Settings window: base folder, warning and critical thresholds, refresh interval, node_modules threshold, Open at login.
 - Universal app (Apple silicon and Intel), macOS 14 or later.
 
-[Unreleased]: https://github.com/tristanschwenk/disk-widget/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/tristanschwenk/disk-widget/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/tristanschwenk/disk-widget/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/tristanschwenk/disk-widget/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/tristanschwenk/disk-widget/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/tristanschwenk/disk-widget/releases/tag/v1.0.0
