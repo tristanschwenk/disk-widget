@@ -157,20 +157,13 @@ final class AppModel {
         let mine = imagesGeneration
         let runner = self.runner
         let locks = self.locks
-        let loaded: [DockerImage]? = await locks.run(tool: "docker") {
-            guard let dfv = try? await runner.run("docker", ["system", "df", "-v", "--format", "{{json .}}"], timeout: 30),
-                  dfv.exitCode == 0,
-                  let ps = try? await runner.run("docker", ["ps", "-a", "--no-trunc", "--format", "{{json .}}"], timeout: 30),
-                  ps.exitCode == 0 else { return nil }
-            return parseDockerImages(dfVerbose: dfv.stdout, psAll: ps.stdout)
-        }
+        let loaded = await locks.run(tool: "docker") { await loadDockerImages(runner: runner) }
         guard mine == imagesGeneration, let loaded else { return }
         images = loaded.sorted { $0.uniqueSize > $1.uniqueSize }
     }
 
     func deleteImage(_ image: DockerImage) {
         let id = image.rowID
-        let target = removeArgument(for: image)
         confirmingImage = nil
         imageErrors[id] = nil
         deletingImages.insert(id)
@@ -178,13 +171,7 @@ final class AppModel {
         let locks = self.locks
         Task { [weak self] in
             do {
-                try await locks.run(tool: "docker") {
-                    let r = try await runner.run("docker", ["image", "rm", target], timeout: 600)
-                    if r.exitCode != 0 {
-                        let text = r.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                        throw ImageDeleteError(message: text.isEmpty ? "docker image rm failed" : text)
-                    }
-                }
+                try await locks.run(tool: "docker") { try await removeDockerImage(image, runner: runner) }
                 self?.deletingImages.remove(id)
                 await self?.loadImages()
                 self?.refreshDisk()
@@ -357,9 +344,4 @@ final class CancelFlag: @unchecked Sendable {
     private var cancelled = false
     var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
     func cancel() { lock.lock(); cancelled = true; lock.unlock() }
-}
-
-struct ImageDeleteError: LocalizedError {
-    let message: String
-    var errorDescription: String? { message }
 }

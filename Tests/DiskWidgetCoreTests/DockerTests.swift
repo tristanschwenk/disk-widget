@@ -16,6 +16,13 @@ private struct FakeRunner: CommandRunning {
     }
 }
 
+private final class LockedCalls: @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls: [[String]] = []
+    func add(_ a: [String]) { lock.lock(); calls.append(a); lock.unlock() }
+    var all: [[String]] { lock.lock(); defer { lock.unlock() }; return calls }
+}
+
 struct DockerTests {
     @Test func parsesSizes() {
         #expect(parseDockerSize("1.919GB") == 1_919_000_000)
@@ -125,5 +132,51 @@ struct DockerTests {
         let removable = listedImages([used, free], showInUse: false)
         #expect(removable.shown == [free])
         #expect(removable.hiddenCount == 1)
+    }
+
+    // MARK: loading and removing images
+
+    private func result(_ code: Int32, _ out: String = "", _ err: String = "") -> CommandResult {
+        CommandResult(exitCode: code, stdout: out, stderr: err)
+    }
+
+    @Test func loadImagesParsesFixtures() async throws {
+        let df = try fixture("system-df-v.json"), ps = try fixture("ps-a.jsonl")
+        let runner = FakeRunner { _, args in result(0, args.first == "system" ? df : ps) }
+        let loaded = await loadDockerImages(runner: runner)
+        #expect(loaded == parseDockerImages(dfVerbose: df, psAll: ps))
+    }
+
+    @Test func loadImagesNilWhenDockerFails() async {
+        let runner = FakeRunner { _, _ in result(1) }
+        #expect(await loadDockerImages(runner: runner) == nil)
+        let missing = FakeRunner { tool, _ in throw CommandError.notFound(tool) }
+        #expect(await loadDockerImages(runner: missing) == nil)
+    }
+
+    @Test func removeRefusesImageInUse() async {
+        let calls = LockedCalls()
+        let runner = FakeRunner { _, args in calls.add(args); return result(0) }
+        let image = DockerImage(id: "sha256:abc", repository: "web", tag: "1", uniqueSize: 1, inUseBy: ["web"])
+        await #expect(throws: DockerImageError.inUse(["web"])) {
+            try await removeDockerImage(image, runner: runner)
+        }
+        #expect(calls.all.isEmpty)
+    }
+
+    @Test func removeRunsWithoutForce() async throws {
+        let calls = LockedCalls()
+        let runner = FakeRunner { _, args in calls.add(args); return result(0) }
+        let image = DockerImage(id: "sha256:abc", repository: "app", tag: "2", uniqueSize: 1, inUseBy: [])
+        try await removeDockerImage(image, runner: runner)
+        #expect(calls.all == [["image", "rm", removeArgument(for: image)]])
+    }
+
+    @Test func removeReportsStderr() async {
+        let runner = FakeRunner { _, _ in result(1, "", "conflict\n") }
+        let image = DockerImage(id: "sha256:abc", repository: "app", tag: "2", uniqueSize: 1, inUseBy: [])
+        await #expect(throws: DockerImageError.failed("conflict")) {
+            try await removeDockerImage(image, runner: runner)
+        }
     }
 }
