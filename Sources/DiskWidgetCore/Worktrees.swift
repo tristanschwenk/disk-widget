@@ -416,13 +416,66 @@ public func scanWorktrees(base: URL, runner: CommandRunning, lookUpPR: Bool = tr
     }
 }
 
+/// The linked worktree at `path` (symlinks, `..` and a trailing slash resolved), with its status
+/// (no pull request lookup) and size. Its repository must be the base folder or inside it; the
+/// worktree folder itself may be anywhere. Throws `ScanError.baseMissing` when the base folder is
+/// missing, `WorktreeError.notAWorktree` when `path` is not a linked worktree (the main worktree
+/// is not one), and `WorktreeError.notRemovable` when the repository is outside the base folder.
+public func findWorktree(path: String, base: URL, runner: CommandRunning) async throws -> WorktreeEntry {
+    guard FileManager.default.fileExists(atPath: base.path) else { throw ScanError.baseMissing(base) }
+    let target = realPathOrSelf(path)
+    let targetURL = URL(fileURLWithPath: target, isDirectory: true)
+    var isDir: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: target, isDirectory: &isDir), isDir.boolValue,
+          let r = try? await git(runner, targetURL, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+          r.exitCode == 0 else {
+        throw WorktreeError.notAWorktree
+    }
+    // A repository with a working tree keeps its data in `<repo>/.git`; a bare one has no main
+    // worktree to run from and is not scanned either.
+    let commonDir = URL(fileURLWithPath: realPathOrSelf(trimmed(r.stdout)), isDirectory: true)
+    guard commonDir.lastPathComponent == ".git" else { throw WorktreeError.notAWorktree }
+    let repoPath = commonDir.deletingLastPathComponent().path
+    let realBase = realPathOrSelf(base.path)
+    let basePrefix = realBase.hasSuffix("/") ? realBase : realBase + "/"
+    guard repoPath == realBase || repoPath.hasPrefix(basePrefix) else {
+        throw WorktreeError.notRemovable("repository is outside the base folder")
+    }
+    let repo = URL(fileURLWithPath: repoPath, isDirectory: true)
+    let list = try await gitOK(runner, repo, ["worktree", "list", "--porcelain"])
+    guard let ref = parseWorktreeList(list).dropFirst().first(where: { realPathOrSelf($0.path) == target }),
+          !ref.prunable else {
+        throw WorktreeError.notAWorktree
+    }
+    let url = URL(fileURLWithPath: ref.path, isDirectory: true)
+    let status: WorktreeStatus
+    do {
+        status = try await worktreeStatus(ref, repo: repo, defaultBranch: await defaultRemoteBranch(runner, repo: repo),
+                                          runner: runner, lookUpPR: false)
+    } catch {
+        status = .unknown(error.localizedDescription, locked: ref.locked)
+    }
+    var last: Date?
+    if let out = try? await gitOK(runner, url, ["log", "-1", "--format=%ct"]),
+       let seconds = TimeInterval(trimmed(out)) {
+        last = Date(timeIntervalSince1970: seconds)
+    }
+    let size = await measureOffPool(url, shouldContinue: { true })
+    return WorktreeEntry(url: url, mainRepo: repo, name: displayName(ref.path, base: base),
+                         branch: ref.branch, status: status, size: size, lastCommit: last)
+}
+
 /// Removes a linked worktree with `git worktree remove` (never `--force`). Re-reads the worktree
 /// list and the status first and refuses if the worktree is gone from the list or is no longer
 /// clean and fully pushed. The branch is kept.
 ///
+/// When `expectedIgnored` is given (the ignored files the user confirmed), removal is also refused
+/// unless the ignored files that removal would delete are that same set, in any order.
+///
 /// A commit made on a detached HEAD in the moment between this check and the removal would lose
 /// its only reference; the window is a few milliseconds and commits on a branch are always kept.
-public func removeWorktree(_ entry: WorktreeEntry, runner: CommandRunning) async throws {
+public func removeWorktree(_ entry: WorktreeEntry, runner: CommandRunning,
+                           expectedIgnored: [String]? = nil) async throws {
     let list = try await gitOK(runner, entry.mainRepo, ["worktree", "list", "--porcelain"])
     let target = realPathOrSelf(entry.url.path)
     guard let ref = parseWorktreeList(list).dropFirst().first(where: { realPathOrSelf($0.path) == target }),
@@ -431,6 +484,10 @@ public func removeWorktree(_ entry: WorktreeEntry, runner: CommandRunning) async
     }
     let status = try await worktreeStatus(ref, repo: entry.mainRepo, defaultBranch: nil, runner: runner, lookUpPR: false)
     if let reason = status.blockReason { throw WorktreeError.notRemovable(reason) }
+    if let expectedIgnored, Set(expectedIgnored) != Set(status.ignoredKept) {
+        let current = status.ignoredKept.isEmpty ? "none" : status.ignoredKept.joined(separator: ", ")
+        throw WorktreeError.notRemovable("ignored files changed: \(current)")
+    }
     // A write: runs without --no-optional-locks.
     // Long timeout: a kill mid-delete would leave a half-removed worktree.
     let r = try await runner.run("git", ["-C", entry.mainRepo.path, "worktree", "remove", target], timeout: 1800)

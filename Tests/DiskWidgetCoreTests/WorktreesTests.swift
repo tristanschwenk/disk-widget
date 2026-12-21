@@ -57,6 +57,19 @@ private func makeRepoWithWorktree() throws -> (base: URL, repo: URL, wt: URL) {
     return (base, repo, wt)
 }
 
+/// `makeRepoWithWorktree` with `.env` and `*.sqlite` ignored on main, merged into the worktree, and
+/// an ignored `.env` and `db.sqlite` written in the worktree.
+private func makeWorktreeWithIgnoredFiles() throws -> (base: URL, repo: URL, wt: URL) {
+    let (base, repo, wt) = try makeRepoWithWorktree()
+    try write(repo.appending(path: ".gitignore"), "node_modules/\n.env\n*.sqlite\n")
+    try git(repo, "commit", "-q", "-am", "ignore env")
+    try git(repo, "push", "-q", "origin", "main")
+    try git(wt, "merge", "-q", "--ff-only", "main")
+    try write(wt.appending(path: ".env"), "LOCAL=1")
+    try write(wt.appending(path: "db.sqlite"), "data")
+    return (base, repo, wt)
+}
+
 @Suite struct WorktreesTests {
     @Test func hidesBlockedWorktreesOnRequest() {
         func entry(_ name: String, _ status: WorktreeStatus) -> WorktreeEntry {
@@ -373,6 +386,111 @@ private func makeRepoWithWorktree() throws -> (base: URL, repo: URL, wt: URL) {
         #expect(e.status.error == nil)
         #expect(e.status.changes == 1)  // the untracked note, named as text
         #expect(e.status.ignoredKept.isEmpty)
+    }
+
+    @Test func removeRefusesWhenIgnoredFilesDiffer() async throws {
+        let (base, _, wt) = try makeWorktreeWithIgnoredFiles()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.removeItem(at: wt.appending(path: "db.sqlite"))
+        let e = try #require(try await scanWorktrees(base: base, runner: runner).first)
+        #expect(e.status.ignoredKept == [".env"])
+        await #expect(throws: WorktreeError.notRemovable("ignored files changed: .env")) {
+            try await removeWorktree(e, runner: runner, expectedIgnored: [])
+        }
+        #expect(FileManager.default.fileExists(atPath: wt.appending(path: ".env").path))
+        // A file that appeared after the agent read the list is refused too.
+        try write(wt.appending(path: "db.sqlite"), "data")
+        await #expect(throws: WorktreeError.notRemovable("ignored files changed: .env, db.sqlite")) {
+            try await removeWorktree(e, runner: runner, expectedIgnored: [".env"])
+        }
+        // And one that is gone, with "none" when nothing is left.
+        try FileManager.default.removeItem(at: wt.appending(path: ".env"))
+        try FileManager.default.removeItem(at: wt.appending(path: "db.sqlite"))
+        await #expect(throws: WorktreeError.notRemovable("ignored files changed: none")) {
+            try await removeWorktree(e, runner: runner, expectedIgnored: [".env"])
+        }
+        #expect(FileManager.default.fileExists(atPath: wt.path))
+    }
+
+    @Test func removeAcceptsIgnoredInAnyOrder() async throws {
+        let (base, repo, wt) = try makeWorktreeWithIgnoredFiles()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let e = try #require(try await scanWorktrees(base: base, runner: runner).first)
+        #expect(Set(e.status.ignoredKept) == [".env", "db.sqlite"])
+        try await removeWorktree(e, runner: runner, expectedIgnored: ["db.sqlite", ".env", ".env"])
+        #expect(!FileManager.default.fileExists(atPath: wt.path))
+        #expect(try git(repo, "branch", "--list", "feat").contains("feat"))
+    }
+
+    @Test func findWorktreeThroughSymlinkAndDots() async throws {
+        let (base, repo, wt) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let link = base.appending(path: "link-to-wt")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: wt.path)
+        let real = realPathOrSelf(wt.path)
+        for path in [link.path, wt.path + "/../app-wt/", wt.path + "/"] {
+            let e = try await findWorktree(path: path, base: base, runner: runner)
+            #expect(realPathOrSelf(e.url.path) == real)
+            #expect(realPathOrSelf(e.mainRepo.path) == realPathOrSelf(repo.path))
+            #expect(e.branch == "feat")
+            #expect(e.name == "app-wt")
+            #expect(e.status == WorktreeStatus(changes: 0, unpushed: 0, merge: .noNewCommits, pr: nil, locked: false))
+        }
+        // The entry found can be removed.
+        let e = try await findWorktree(path: link.path, base: base, runner: runner)
+        try await removeWorktree(e, runner: runner, expectedIgnored: [])
+        #expect(!FileManager.default.fileExists(atPath: wt.path))
+    }
+
+    @Test func findWorktreeOutsideBaseAllowedWhenRepoInside() async throws {
+        let (base, repo, _) = try makeRepoWithWorktree()
+        let outside = try makeBase()
+        defer {
+            try? FileManager.default.removeItem(at: base)
+            try? FileManager.default.removeItem(at: outside)
+        }
+        let far = outside.appending(path: "far-wt")
+        try git(repo, "worktree", "add", "-q", "-b", "far", far.path)
+        try write(far.appending(path: "node_modules/p/i.js"), String(repeating: "x", count: 4000))
+        let e = try await findWorktree(path: far.path, base: base, runner: runner)
+        #expect(realPathOrSelf(e.url.path) == realPathOrSelf(far.path))
+        #expect(e.branch == "far")
+        #expect(e.size.freeable >= 4000)
+    }
+
+    @Test func findWorktreeRefusesRepoOutsideBase() async throws {
+        let (base, _, wt) = try makeRepoWithWorktree()
+        let other = try makeBase()
+        defer {
+            try? FileManager.default.removeItem(at: base)
+            try? FileManager.default.removeItem(at: other)
+        }
+        await #expect(throws: WorktreeError.notRemovable("repository is outside the base folder")) {
+            _ = try await findWorktree(path: wt.path, base: other, runner: runner)
+        }
+        // A sibling folder whose name is a prefix of the repository's does not contain it.
+        let prefix = base.appending(path: "ap")
+        try FileManager.default.createDirectory(at: prefix, withIntermediateDirectories: true)
+        await #expect(throws: WorktreeError.notRemovable("repository is outside the base folder")) {
+            _ = try await findWorktree(path: wt.path, base: prefix, runner: runner)
+        }
+        // The repository folder itself as base is allowed.
+        let e = try await findWorktree(path: wt.path, base: base.appending(path: "app"), runner: runner)
+        #expect(e.branch == "feat")
+    }
+
+    @Test func findWorktreeRefusesMainWorktree() async throws {
+        let (base, repo, _) = try makeRepoWithWorktree()
+        defer { try? FileManager.default.removeItem(at: base) }
+        await #expect(throws: WorktreeError.notAWorktree) {
+            _ = try await findWorktree(path: repo.path, base: base, runner: runner)
+        }
+        await #expect(throws: WorktreeError.notAWorktree) {
+            _ = try await findWorktree(path: base.appending(path: "nowhere").path, base: base, runner: runner)
+        }
+        await #expect(throws: ScanError.self) {
+            _ = try await findWorktree(path: repo.path, base: base.appending(path: "missing"), runner: runner)
+        }
     }
 }
 
