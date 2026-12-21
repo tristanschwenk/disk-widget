@@ -61,7 +61,7 @@ public func parseDockerDF(_ jsonLines: String) -> DockerDF {
     return DockerDF(buildCacheReclaimable: cache, containersReclaimable: containers)
 }
 
-public struct DockerImage: Equatable {
+public struct DockerImage: Equatable, Sendable {
     public let id: String
     public let repository: String
     public let tag: String
@@ -138,4 +138,39 @@ public func parseDockerImages(dfVerbose: String, psAll: String) -> [DockerImage]
 /// Bytes held by untagged images no container uses.
 public func danglingSize(_ images: [DockerImage]) -> Int64 {
     images.filter { $0.repository == "<none>" && $0.inUseBy.isEmpty }.reduce(0) { $0 + $1.uniqueSize }
+}
+
+/// Image list from `docker system df -v` and `docker ps -a`, or nil when either command fails or Docker is unavailable.
+public func loadDockerImages(runner: CommandRunning) async -> [DockerImage]? {
+    guard let dfv = try? await runner.run("docker", ["system", "df", "-v", "--format", "{{json .}}"], timeout: 30),
+          dfv.exitCode == 0,
+          let ps = try? await runner.run("docker", ["ps", "-a", "--no-trunc", "--format", "{{json .}}"], timeout: 30),
+          ps.exitCode == 0 else { return nil }
+    return parseDockerImages(dfVerbose: dfv.stdout, psAll: ps.stdout)
+}
+
+public enum DockerImageError: Error, Equatable, LocalizedError {
+    case notRunning
+    case notFound(String)
+    case inUse([String])
+    case failed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .notRunning: return "Docker is not running"
+        case .notFound(let id): return "No image with ID \(id)"
+        case .inUse(let containers): return "In use by \(containers.joined(separator: ", "))"
+        case .failed(let message): return message
+        }
+    }
+}
+
+/// Removes one image row with `docker image rm`, never with --force. Refuses an image a container uses.
+public func removeDockerImage(_ image: DockerImage, runner: CommandRunning) async throws {
+    guard image.inUseBy.isEmpty else { throw DockerImageError.inUse(image.inUseBy) }
+    let r = try await runner.run("docker", ["image", "rm", removeArgument(for: image)], timeout: 600)
+    guard r.exitCode == 0 else {
+        let text = r.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        throw DockerImageError.failed(text.isEmpty ? "docker image rm failed" : text)
+    }
 }
