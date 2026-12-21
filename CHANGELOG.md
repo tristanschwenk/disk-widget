@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - MCP server `disk-widget-mcp` inside the app bundle. Agents can read free space, caches, Docker images, `node_modules` and worktrees, and run the same cleanups as the panel, with the same guards.
 
+### Fixed
+
+- The dangling images figure leaves out untagged images that a container still uses.
+
 ## [1.2.0] - 2026-12-14
 
 ### Added
