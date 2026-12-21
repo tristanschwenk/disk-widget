@@ -49,15 +49,17 @@ public struct DiskWidgetSettings: Sendable, Equatable {
     public var showBlockedWorktrees: Bool
 
     public static func read(from defaults: UserDefaults) -> DiskWidgetSettings {
-        let folder = defaults.string(forKey: SettingsKey.baseFolder) ?? SettingsKey.defaultBaseFolder
+        let stored = defaults.string(forKey: SettingsKey.baseFolder) ?? SettingsKey.defaultBaseFolder
+        let expanded = (stored as NSString).expandingTildeInPath
+        let folder = expanded.isEmpty ? SettingsKey.defaultBaseFolder : expanded
         let unitName = defaults.string(forKey: SettingsKey.staleUnit) ?? SettingsKey.defaultStaleUnit
         let unit = AgeUnit(rawValue: unitName) ?? AgeUnit(rawValue: SettingsKey.defaultStaleUnit) ?? .months
-        let value = SettingsKey.int(SettingsKey.staleValue, default: SettingsKey.defaultStaleValue, defaults: defaults)
+        let value = min(365, max(1, SettingsKey.int(SettingsKey.staleValue, default: SettingsKey.defaultStaleValue, defaults: defaults)))
         return DiskWidgetSettings(
-            baseFolder: URL(fileURLWithPath: folder),
+            baseFolder: URL(fileURLWithPath: folder, isDirectory: true),
             warningBytes: Int64(SettingsKey.int(SettingsKey.warningGB, default: SettingsKey.defaultWarningGB, defaults: defaults)) * SettingsKey.bytesPerGB,
             criticalBytes: Int64(SettingsKey.int(SettingsKey.criticalGB, default: SettingsKey.defaultCriticalGB, defaults: defaults)) * SettingsKey.bytesPerGB,
-            minNodeModulesBytes: Int64(SettingsKey.int(SettingsKey.minNodeModulesMB, default: SettingsKey.defaultMinNodeModulesMB, defaults: defaults)) * SettingsKey.bytesPerMB,
+            minNodeModulesBytes: Int64(min(10_000, max(0, SettingsKey.int(SettingsKey.minNodeModulesMB, default: SettingsKey.defaultMinNodeModulesMB, defaults: defaults)))) * SettingsKey.bytesPerMB,
             staleAge: StaleAge(value: value, unit: unit),
             showImagesInUse: SettingsKey.bool(SettingsKey.showImagesInUse, default: true, defaults: defaults),
             showBlockedWorktrees: SettingsKey.bool(SettingsKey.showBlockedWorktrees, default: true, defaults: defaults)

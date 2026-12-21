@@ -28,12 +28,10 @@ final class AppModel {
     /// nil until the first scan.
     var nodeModules: Result<[NodeModulesEntry], Error>?
     /// Hide node_modules under this size (decimal MB); kept in sync by the settings window.
-    var minNodeModulesMB: Int = min(10_000, max(0, SettingsKey.int(SettingsKey.minNodeModulesMB, default: SettingsKey.defaultMinNodeModulesMB)))
+    var minNodeModulesMB: Int = Int(DiskWidgetSettings.read(from: .standard).minNodeModulesBytes / SettingsKey.bytesPerMB)
     var minNodeModulesBytes: Int64 { Int64(minNodeModulesMB) * SettingsKey.bytesPerMB }
     /// "Not touched for" age; kept in sync by the settings window.
-    var staleAge = StaleAge(
-        value: min(365, max(1, SettingsKey.int(SettingsKey.staleValue, default: SettingsKey.defaultStaleValue))),
-        unit: AgeUnit(rawValue: UserDefaults.standard.string(forKey: SettingsKey.staleUnit) ?? "") ?? .months)
+    var staleAge = DiskWidgetSettings.read(from: .standard).staleAge
     /// Panel toggle: list only node_modules whose project was not touched for `staleAge`.
     var onlyUntouched = false
     var scanning = false
@@ -111,9 +109,7 @@ final class AppModel {
     }
 
     var baseFolderURL: URL {
-        let path = UserDefaults.standard.string(forKey: SettingsKey.baseFolder) ?? SettingsKey.defaultBaseFolder
-        let expanded = (path as NSString).expandingTildeInPath
-        return URL(fileURLWithPath: expanded.isEmpty ? SettingsKey.defaultBaseFolder : expanded, isDirectory: true)
+        DiskWidgetSettings.read(from: .standard).baseFolder
     }
 
     /// Measures every cache in the background, at most once every 60 seconds.
