@@ -111,7 +111,7 @@ public func readTools(_ ctx: MCPContext) -> [MCPTool] {
                         "id": .string(img.id), "repository": .string(img.repository), "tag": .string(img.tag),
                         "unique_bytes": bytes(img.uniqueSize),
                         "in_use_by": .array(img.inUseBy.map { .string($0) }),
-                        "dangling": .bool(img.repository == "<none>"),
+                        "dangling": .bool(img.isDangling),
                     ])
                 }
                 return .object(["docker": .string("running"), "images": .array(rows)])

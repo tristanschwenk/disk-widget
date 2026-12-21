@@ -70,6 +70,9 @@ public struct DockerImage: Equatable, Sendable {
 
     /// Stable identity of a row: several tags can share one image ID.
     public var rowID: String { "\(id)|\(repository)|\(tag)" }
+
+    /// Untagged and used by no container: what `docker image prune` removes.
+    public var isDangling: Bool { repository == "<none>" && inUseBy.isEmpty }
 }
 
 /// Keeps every image, or only those no container uses when `showInUse` is false, and counts the others.
@@ -137,7 +140,7 @@ public func parseDockerImages(dfVerbose: String, psAll: String) -> [DockerImage]
 
 /// Bytes held by untagged images no container uses.
 public func danglingSize(_ images: [DockerImage]) -> Int64 {
-    images.filter { $0.repository == "<none>" && $0.inUseBy.isEmpty }.reduce(0) { $0 + $1.uniqueSize }
+    images.filter(\.isDangling).reduce(0) { $0 + $1.uniqueSize }
 }
 
 /// Image list from `docker system df -v` and `docker ps -a`, or nil when either command fails or Docker is unavailable.

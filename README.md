@@ -126,8 +126,10 @@ Tools: `disk_overview` (free space and thresholds), `list_caches`, `list_docker_
 Register it in Claude Code:
 
 ```sh
-claude mcp add disk-widget -- "$HOME/Applications/Disk Widget.app/Contents/MacOS/disk-widget-mcp"
+claude mcp add disk-widget -- "/Applications/Disk Widget.app/Contents/MacOS/disk-widget-mcp"
 ```
+
+Use the path of the folder where you installed the app: `/Applications` as above, or `$HOME/Applications` (`"$HOME/Applications/Disk Widget.app/Contents/MacOS/disk-widget-mcp"`) if you put it there.
 
 Any other MCP client takes the same path as its server `command`, with no arguments.
 

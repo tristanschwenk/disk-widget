@@ -45,4 +45,33 @@ import Testing
         defaults.set("years", forKey: SettingsKey.staleUnit)
         #expect(DiskWidgetSettings.read(from: defaults).staleAge.unit == .months)
     }
+
+    @Test func baseFolderExpandsTilde() {
+        let (defaults, name) = fresh()
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("~/x", forKey: SettingsKey.baseFolder)
+        #expect(DiskWidgetSettings.read(from: defaults).baseFolder.path == NSHomeDirectory() + "/x")
+    }
+
+    @Test func emptyBaseFolderFallsBackToDefault() {
+        let (defaults, name) = fresh()
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("", forKey: SettingsKey.baseFolder)
+        #expect(DiskWidgetSettings.read(from: defaults).baseFolder.path == SettingsKey.defaultBaseFolder)
+    }
+
+    @Test func outOfRangeValuesClamp() {
+        let (defaults, name) = fresh()
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(99_999, forKey: SettingsKey.minNodeModulesMB)
+        defaults.set(0, forKey: SettingsKey.staleValue)
+        var s = DiskWidgetSettings.read(from: defaults)
+        #expect(s.minNodeModulesBytes == 10_000 * 1_000_000)
+        #expect(s.staleAge.value == 1)
+        defaults.set(-5, forKey: SettingsKey.minNodeModulesMB)
+        defaults.set(9_999, forKey: SettingsKey.staleValue)
+        s = DiskWidgetSettings.read(from: defaults)
+        #expect(s.minNodeModulesBytes == 0)
+        #expect(s.staleAge.value == 365)
+    }
 }

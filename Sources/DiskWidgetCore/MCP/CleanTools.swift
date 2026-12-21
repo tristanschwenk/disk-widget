@@ -77,7 +77,11 @@ public func cleanTools(_ ctx: MCPContext) -> [MCPTool] {
                         throw ToolRefusal(message: error.localizedDescription)
                     }
                     guard let before else { return nil }
-                    let after = await measure(action, runner: ctx.runner, home: ctx.home) ?? 0
+                    let measured = await measure(action, runner: ctx.runner, home: ctx.home)
+                    // A folder-backed cache that cannot be measured any more is gone: all of it was freed.
+                    // For the others a failed measure says nothing, so no figure is reported.
+                    let folderBacked = action == .npm || action == .xcodeDerivedData
+                    guard let after = measured ?? (folderBacked ? 0 : nil) else { return nil }
                     return max(0, before - after)
                 }
                 return doneResult(ctx, "cleaned \(action.title)", freed: freed)

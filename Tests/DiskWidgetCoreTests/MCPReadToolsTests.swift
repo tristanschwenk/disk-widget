@@ -96,6 +96,23 @@ private func git(_ dir: URL, _ args: String...) throws {
         #expect(r["docker"]?.stringValue == "not running")
     }
 
+    @Test func danglingIsFalseForAnUntaggedImageInUse() async throws {
+        let df = "{\"Images\":[{\"ID\":\"sha256:a1a1a1a1a1a1a1a1\",\"Repository\":\"<none>\",\"Tag\":\"<none>\",\"UniqueSize\":\"100MB\"},"
+            + "{\"ID\":\"sha256:b2b2b2b2b2b2b2b2\",\"Repository\":\"<none>\",\"Tag\":\"<none>\",\"UniqueSize\":\"90MB\"}]}"
+        let ps = "{\"Image\":\"a1a1a1a1a1a1\",\"Names\":\"job-1\"}\n"
+        let runner = FakeRunner { _, args in
+            if args.starts(with: ["system", "df", "-v"]) { return CommandResult(exitCode: 0, stdout: df, stderr: "") }
+            if args.starts(with: ["ps"]) { return CommandResult(exitCode: 0, stdout: ps, stderr: "") }
+            return CommandResult(exitCode: 0, stdout: "27", stderr: "")
+        }
+        let r = try await call(context(runner: runner), "list_docker_images")
+        let rows = try #require(r["images"]?.arrayValue)
+        let used = try #require(rows.first { $0["id"]?.stringValue?.hasPrefix("sha256:a1") == true })
+        let free = try #require(rows.first { $0["id"]?.stringValue?.hasPrefix("sha256:b2") == true })
+        #expect(used["dangling"] == .bool(false))
+        #expect(free["dangling"] == .bool(true))
+    }
+
     @Test func nodeModulesUsesSettingsMinSize() async throws {
         let base = try temp("dw-mcp-nm")
         defer { try? FileManager.default.removeItem(at: base) }

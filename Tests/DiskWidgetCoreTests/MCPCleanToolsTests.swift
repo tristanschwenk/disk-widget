@@ -17,6 +17,12 @@ private final class Calls: @unchecked Sendable {
     var all: [[String]] { lock.withLock { items } }
 }
 
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    func next() -> Int { lock.withLock { n += 1; return n } }
+}
+
 private let gitRunner = ProcessRunner(searchPath: ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])
 private let ok = CommandResult(exitCode: 0, stdout: "", stderr: "")
 
@@ -190,6 +196,22 @@ private func makeRepoWithWorktree() throws -> (base: URL, repo: URL, wt: URL) {
         #expect((r["freed_bytes"]?.intValue ?? 0) > 0)
         #expect(r["free_bytes"]?.intValue == 20_000_000_000)
         #expect(r["free_text"]?.stringValue == formatBytes(20_000_000_000))
+        #expect(r["done"]?.stringValue != nil)
+    }
+
+    @Test func cleanCacheOmitsFreedWhenAfterMeasureFails() async throws {
+        let dfCalls = Counter()
+        let runner = FakeRunner { tool, args in
+            guard tool == "docker" else { throw CommandError.notFound(tool) }
+            if args.starts(with: ["system", "df", "-v"]) {
+                if dfCalls.next() > 1 { return CommandResult(exitCode: 1, stdout: "", stderr: "gone") }
+                return CommandResult(exitCode: 0, stdout: dfVerbose([(imageB, "<none>", "<none>")]), stderr: "")
+            }
+            if args.starts(with: ["ps"]) { return ok }
+            return ok
+        }
+        let r = try await call(context(runner: runner), "clean_cache", ["id": .string("dockerDanglingImages")])
+        #expect(r["freed_bytes"] == nil)
         #expect(r["done"]?.stringValue != nil)
     }
 

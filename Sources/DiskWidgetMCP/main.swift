@@ -12,10 +12,13 @@ func bundleVersion() -> String {
 }
 
 let home = FileManager.default.homeDirectoryForCurrentUser
+// Inside the app bundle the standard defaults already are the app's domain; a suite of the same name is nil.
+let settingsDefaults: UserDefaults = Bundle.main.bundleIdentifier == SettingsKey.domain
+    ? .standard : (UserDefaults(suiteName: SettingsKey.domain) ?? .standard)
 let context = MCPContext(
     runner: ProcessRunner(searchPath: toolSearchPath(home: home)),
     home: home,
-    settings: { DiskWidgetSettings.read(from: UserDefaults(suiteName: SettingsKey.domain) ?? .standard) },
+    settings: { DiskWidgetSettings.read(from: settingsDefaults) },
     readDisk: { try readDiskSpace() },
     locks: ToolLocks()
 )
