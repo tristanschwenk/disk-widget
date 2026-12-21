@@ -117,6 +117,22 @@ To see which one is active:
 - LaunchAgent: `launchctl list dev.local.disk-widget`.
 - Login item: System Settings > General > Login Items, "Disk Widget" listed and on.
 
+## Use from agents (MCP)
+
+The app bundle contains `disk-widget-mcp`, an MCP server (stdio) that gives agents the data the panel shows and the same cleanups. It reads your settings (base folder, thresholds) from the app, so both always agree.
+
+Tools: `disk_overview` (free space and thresholds), `list_caches`, `list_docker_images`, `list_node_modules`, `list_worktrees`, and the cleanup tools `clean_cache`, `remove_docker_image`, `delete_node_modules` and `remove_worktree`.
+
+Register it in Claude Code:
+
+```sh
+claude mcp add disk-widget -- "$HOME/Applications/Disk Widget.app/Contents/MacOS/disk-widget-mcp"
+```
+
+Any other MCP client takes the same path as its server `command`, with no arguments.
+
+The cleanup tools expect the agent to ask you first. The panel's guards apply to them too: images in use and worktrees with uncommitted changes or unpushed commits (locked in the panel) are refused, and nothing is forced.
+
 ## Development
 
 ```sh

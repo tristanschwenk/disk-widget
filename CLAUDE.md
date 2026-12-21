@@ -23,9 +23,11 @@ scripts/bundle.sh                             # build, install to ~/Applications
 
 ## Architecture
 
-Two targets (`Package.swift`):
+Three targets (`Package.swift`):
 
 - `Sources/DiskWidgetCore`: all logic, no UI. Every external tool call goes through the `CommandRunning` protocol (`CommandRunner.swift`). `ProcessRunner` resolves tools on `toolSearchPath(home:)` (Homebrew, newest nvm Node, system dirs), because an app launched from Finder has no shell PATH. Tests inject fake runners (`FakeRunner` in the test files) and use fixtures in `Tests/Fixtures/` for Docker JSON output. This target is the only one under test.
+- `Sources/DiskWidgetCore/MCP/`: the MCP server logic (protocol handling, `MCPContext`, read and cleanup tools). The cleanup tools reuse the panel's guards.
+- `Sources/DiskWidgetMCP`: `disk-widget-mcp`, a stdio executable bundled in `Contents/MacOS/`. It reads settings through `UserDefaults(suiteName: SettingsKey.domain)`, since it is not the app process. stdout carries only protocol lines.
 - `Sources/DiskWidget`: the SwiftUI app. `AppModel` (`@MainActor @Observable`) owns all state and runs the core functions in detached tasks. Each panel section has its own view file. `SettingsKey` holds the `UserDefaults` keys and defaults; `SettingsModel`/`SettingsView` is the settings window.
 
 Patterns in `AppModel` to keep when adding work:
