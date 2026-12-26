@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Update check: Disk Widget looks for a newer release on GitHub once a day and when you click Check for updates in Settings, then shows a Download row in the panel and one notification.
+
 ## [1.3.0] - 2026-12-21
 
 ### Added

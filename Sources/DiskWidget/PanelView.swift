@@ -12,6 +12,14 @@ struct PanelView: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    if let update = model.availableUpdate {
+                        HStack {
+                            Image(systemName: "arrow.down.circle")
+                            Text("Disk Widget \(update.version) is available")
+                            Spacer()
+                            Button("Download") { model.openUpdate() }
+                        }
+                    }
                     CacheSectionView(model: model)
                     if model.docker == .running { ImagesSectionView(model: model) }
                     WorktreesSectionView(model: model)

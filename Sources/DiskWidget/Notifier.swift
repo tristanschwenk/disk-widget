@@ -20,4 +20,13 @@ enum Notifier {
         let request = UNNotificationRequest(identifier: "low-space", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { _ in }
     }
+
+    static func updateAvailable(version: String) {
+        guard available else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Disk Widget \(version) is available"
+        content.body = "Open the panel to download it."
+        let request = UNNotificationRequest(identifier: "update-available", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { _ in }
+    }
 }

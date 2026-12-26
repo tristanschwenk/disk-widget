@@ -72,10 +72,20 @@ final class AppModel {
     @ObservationIgnored private var lastMeasured: Date?
     @ObservationIgnored private let measureInterval: TimeInterval = 60
 
+    /// Version of the running app; `dev` when there is no app bundle (`swift run`).
+    let currentVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+    /// A newer GitHub release, found by the last successful check. Never restored from defaults,
+    /// so the row disappears once the new version runs.
+    var availableUpdate: LatestRelease?
+    var checkingUpdate = false
+    /// Result of the last check, shown in Settings.
+    var updateStatus: String?
+
     init() {
         Notifier.requestAuthorization()
         refreshDisk()
         rescheduleTimer()
+        autoCheckForUpdatesIfDue()
     }
 
     /// Invalidates the refresh timer and starts a new one from the stored interval.
@@ -83,7 +93,10 @@ final class AppModel {
         timer?.invalidate()
         let seconds = max(1, SettingsKey.int(SettingsKey.refreshSeconds, default: SettingsKey.defaultRefreshSeconds))
         let t = Timer.scheduledTimer(withTimeInterval: TimeInterval(seconds), repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshDisk() }
+            MainActor.assumeIsolated {
+                self?.refreshDisk()
+                self?.autoCheckForUpdatesIfDue()
+            }
         }
         t.tolerance = TimeInterval(seconds) / 5
         timer = t
@@ -98,6 +111,62 @@ final class AppModel {
         if alert.shouldNotify(free: space.free, criticalBelow: critical) {
             Notifier.lowSpace(free: space.free)
         }
+    }
+
+    /// Checks GitHub when automatic checks are on and the last check is a day old.
+    func autoCheckForUpdatesIfDue() {
+        let d = UserDefaults.standard
+        guard !checkingUpdate,
+              updateCheckDue(enabled: SettingsKey.bool(SettingsKey.checkUpdates, default: true),
+                             lastCheck: d.object(forKey: SettingsKey.lastUpdateCheck) as? Date,
+                             now: Date())
+        else { return }
+        checkForUpdates(manual: false)
+    }
+
+    /// Asks GitHub for the latest release. A manual check shows its error; an automatic one stays silent.
+    func checkForUpdates(manual: Bool) {
+        guard !checkingUpdate else { return }
+        checkingUpdate = true
+        let current = currentVersion
+        Task.detached { [weak self] in
+            let result: Result<LatestRelease?, Error>
+            do {
+                result = .success(try await checkForUpdate(current: current) {
+                    try await fetchLatestRelease(current: current)
+                })
+            } catch {
+                result = .failure(error)
+            }
+            await self?.updateChecked(result, manual: manual)
+        }
+    }
+
+    private func updateChecked(_ result: Result<LatestRelease?, Error>, manual: Bool) {
+        checkingUpdate = false
+        let d = UserDefaults.standard
+        switch result {
+        case .success(let release):
+            d.set(Date(), forKey: SettingsKey.lastUpdateCheck)
+            availableUpdate = release
+            if let release {
+                updateStatus = "Version \(release.version) is available."
+                if d.string(forKey: SettingsKey.notifiedUpdateVersion) != release.version {
+                    Notifier.updateAvailable(version: release.version)
+                    d.set(release.version, forKey: SettingsKey.notifiedUpdateVersion)
+                }
+            } else {
+                updateStatus = "Disk Widget \(currentVersion) is up to date."
+            }
+        case .failure(let error):
+            if manual { updateStatus = "Could not check for updates: \(updateErrorText(error))" }
+        }
+    }
+
+    /// Opens the release page of the available update in the browser.
+    func openUpdate() {
+        guard let url = availableUpdate?.url else { return }
+        NSWorkspace.shared.open(url)
     }
 
     /// Drops every open confirmation; called when the panel appears.
@@ -340,4 +409,12 @@ final class CancelFlag: @unchecked Sendable {
     private var cancelled = false
     var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
     func cancel() { lock.lock(); cancelled = true; lock.unlock() }
+}
+
+private func updateErrorText(_ error: Error) -> String {
+    switch error as? UpdateCheckError {
+    case .badStatus(let code)?: return "GitHub answered with status \(code)."
+    case .badResponse?: return "unexpected answer from GitHub."
+    case nil: return error.localizedDescription
+    }
 }

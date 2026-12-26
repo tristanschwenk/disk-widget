@@ -18,8 +18,9 @@ final class SettingsModel {
     var showBlockedWorktrees: Bool
     var openAtLogin: Bool
     var loginError: String?
+    var checkUpdates: Bool
 
-    @ObservationIgnored private let app: AppModel
+    @ObservationIgnored let app: AppModel
 
     init(app: AppModel) {
         self.app = app
@@ -41,6 +42,7 @@ final class SettingsModel {
         d.set(warning, forKey: SettingsKey.warningGB)
         d.set(critical, forKey: SettingsKey.criticalGB)
         d.set(refresh, forKey: SettingsKey.refreshSeconds)
+        checkUpdates = SettingsKey.bool(SettingsKey.checkUpdates, default: true)
         openAtLogin = LoginItem.isEnabled
         d.set(openAtLogin, forKey: SettingsKey.openAtLogin)
     }
@@ -110,6 +112,12 @@ final class SettingsModel {
         showImagesInUse = on
         UserDefaults.standard.set(on, forKey: SettingsKey.showImagesInUse)
         app.showImagesInUse = on
+    }
+
+    func setCheckUpdates(_ on: Bool) {
+        checkUpdates = on
+        UserDefaults.standard.set(on, forKey: SettingsKey.checkUpdates)
+        app.autoCheckForUpdatesIfDue()
     }
 
     func setShowBlockedWorktrees(_ on: Bool) {
@@ -186,6 +194,26 @@ struct SettingsView: View {
                 Text("Panel")
             } footer: {
                 footer("Images used by a container cannot be deleted. Worktrees with uncommitted changes, unpushed commits, a lock or an unknown status cannot be removed.")
+            }
+
+            Section {
+                Toggle("Check for updates automatically", isOn: Binding(
+                    get: { settings.checkUpdates }, set: { settings.setCheckUpdates($0) }))
+                HStack {
+                    Button("Check for updates") { settings.app.checkForUpdates(manual: true) }
+                        .disabled(settings.app.checkingUpdate)
+                    if settings.app.checkingUpdate { ProgressView().controlSize(.small) }
+                    if let status = settings.app.updateStatus {
+                        Text(status).foregroundStyle(.secondary)
+                    }
+                }
+                if settings.app.availableUpdate != nil {
+                    Button("Download") { settings.app.openUpdate() }
+                }
+            } header: {
+                Text("Updates")
+            } footer: {
+                footer("Version \(settings.app.currentVersion). Checks github.com once a day.")
             }
 
             Section {

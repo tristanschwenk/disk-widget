@@ -104,9 +104,14 @@ The gear button in the panel opens the settings window:
 | Not touched for | 1 month | 1 to 365 days, weeks or months |
 | Show Docker images in use | on | |
 | Show worktrees that cannot be removed | on | |
+| Check for updates automatically | on | |
 | Open at login | off | |
 
 Sizes use decimal units, like Finder (1 GB = 1,000,000,000 bytes), and follow your language settings.
+
+### Updates
+
+Once a day, and when you click "Check for updates" in Settings, the app asks `api.github.com` for the latest release of this repository. No token or personal data is sent. When a newer version exists, the panel shows a row with a Download button that opens the release page, and you get one notification for that version. The app downloads and installs nothing by itself: download the zip and replace the app as in Install. Turn the automatic check off in Settings.
 
 ### Open at login
 
