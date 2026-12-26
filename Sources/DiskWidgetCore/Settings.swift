@@ -14,6 +14,9 @@ public enum SettingsKey {
     public static let staleUnit = "staleUnit"
     public static let showImagesInUse = "showImagesInUse"
     public static let showBlockedWorktrees = "showBlockedWorktrees"
+    public static let checkUpdates = "checkUpdates"
+    public static let lastUpdateCheck = "lastUpdateCheck"
+    public static let notifiedUpdateVersion = "notifiedUpdateVersion"
 
     public static let defaultBaseFolder = (NSHomeDirectory() as NSString).appendingPathComponent("Documents")
     public static let defaultWarningGB = 10
