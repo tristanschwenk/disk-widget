@@ -111,7 +111,7 @@ Sizes use decimal units, like Finder (1 GB = 1,000,000,000 bytes), and follow yo
 
 ### Updates
 
-Once a day, and when you click "Check for updates" in Settings, the app asks `api.github.com` for the latest release of this repository. No token or personal data is sent. When a newer version exists, the panel shows a row with a Download button that opens the release page, and you get one notification for that version. The app downloads and installs nothing by itself: download the zip and replace the app as in Install. Turn the automatic check off in Settings.
+At launch, once a day, and when you click "Check for updates" in Settings, the app asks `api.github.com` for the latest release of this repository. No token or personal data is sent. When a newer version exists, the panel shows a row with a Download button that opens the release page, and you get one notification for that version. The app downloads and installs nothing by itself: download the zip and replace the app as in Install. A failed automatic check waits one hour before the next try. Turn the automatic check off in Settings.
 
 ### Open at login
 

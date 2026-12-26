@@ -44,4 +44,19 @@ import Testing
         #expect(updateCheckDue(enabled: true, lastCheck: now.addingTimeInterval(-86_400), now: now))
         #expect(!updateCheckDue(enabled: false, lastCheck: nil, now: now))
     }
+
+    @Test func failedCheckRetriesAfterOneHourNotEveryTick() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let old = now.addingTimeInterval(-2 * 86_400)
+        #expect(!updateCheckDue(enabled: true, lastCheck: old, lastFailure: now.addingTimeInterval(-30), now: now))
+        #expect(!updateCheckDue(enabled: true, lastCheck: nil, lastFailure: now.addingTimeInterval(-3_599), now: now))
+        #expect(updateCheckDue(enabled: true, lastCheck: old, lastFailure: now.addingTimeInterval(-3_600), now: now))
+    }
+
+    @Test func launchChecksEvenWithinTheDay() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let recent = now.addingTimeInterval(-3_600)
+        #expect(updateCheckDue(enabled: true, lastCheck: recent, now: now, atLaunch: true))
+        #expect(!updateCheckDue(enabled: false, lastCheck: recent, now: now, atLaunch: true))
+    }
 }

@@ -62,9 +62,21 @@ public func fetchLatestRelease(current: String) async throws -> (Data, Int) {
     return (data, http.statusCode)
 }
 
-/// True when automatic checks are on and the last check is at least a day old (or missing, or in the future).
-public func updateCheckDue(enabled: Bool, lastCheck: Date?, now: Date) -> Bool {
+/// Time to wait after a failed automatic check before trying again: one hour.
+public let updateRetryInterval: TimeInterval = 3_600
+
+/// True when automatic checks are on and a check should run now.
+/// - The last successful check must be a day old (or missing, or in the future), except at launch,
+///   where a check always runs so a known update shows again after a restart.
+/// - A failed check waits one hour before the next try, so an offline Mac or a rate limit
+///   does not cause a request on every refresh tick.
+public func updateCheckDue(enabled: Bool, lastCheck: Date?, lastFailure: Date? = nil, now: Date, atLaunch: Bool = false) -> Bool {
     guard enabled else { return false }
+    if let failed = lastFailure {
+        let sinceFailure = now.timeIntervalSince(failed)
+        if sinceFailure >= 0, sinceFailure < updateRetryInterval { return false }
+    }
+    if atLaunch { return true }
     guard let last = lastCheck else { return true }
     let elapsed = now.timeIntervalSince(last)
     return elapsed < 0 || elapsed >= updateCheckInterval

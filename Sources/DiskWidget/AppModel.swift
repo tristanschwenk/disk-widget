@@ -85,7 +85,7 @@ final class AppModel {
         Notifier.requestAuthorization()
         refreshDisk()
         rescheduleTimer()
-        autoCheckForUpdatesIfDue()
+        autoCheckForUpdatesIfDue(atLaunch: true)
     }
 
     /// Invalidates the refresh timer and starts a new one from the stored interval.
@@ -113,13 +113,15 @@ final class AppModel {
         }
     }
 
-    /// Checks GitHub when automatic checks are on and the last check is a day old.
-    func autoCheckForUpdatesIfDue() {
+    /// Checks GitHub when automatic checks are on and the last check is a day old (always at launch).
+    /// After a failure it waits an hour before trying again.
+    func autoCheckForUpdatesIfDue(atLaunch: Bool = false) {
         let d = UserDefaults.standard
         guard !checkingUpdate,
               updateCheckDue(enabled: SettingsKey.bool(SettingsKey.checkUpdates, default: true),
                              lastCheck: d.object(forKey: SettingsKey.lastUpdateCheck) as? Date,
-                             now: Date())
+                             lastFailure: d.object(forKey: SettingsKey.lastUpdateFailure) as? Date,
+                             now: Date(), atLaunch: atLaunch)
         else { return }
         checkForUpdates(manual: false)
     }
@@ -148,6 +150,7 @@ final class AppModel {
         switch result {
         case .success(let release):
             d.set(Date(), forKey: SettingsKey.lastUpdateCheck)
+            d.removeObject(forKey: SettingsKey.lastUpdateFailure)
             availableUpdate = release
             if let release {
                 updateStatus = "Version \(release.version) is available."
@@ -159,6 +162,7 @@ final class AppModel {
                 updateStatus = "Disk Widget \(currentVersion) is up to date."
             }
         case .failure(let error):
+            d.set(Date(), forKey: SettingsKey.lastUpdateFailure)
             if manual { updateStatus = "Could not check for updates: \(updateErrorText(error))" }
         }
     }
