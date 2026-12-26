@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Rescan button at the bottom of the panel: reads free space, caches, Docker images, node_modules and worktrees again at once.
+
 ## [1.3.0] - 2026-12-21
 
 ### Added
