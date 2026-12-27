@@ -185,12 +185,31 @@ final class AppModel {
         DiskWidgetSettings.read(from: .standard).baseFolder
     }
 
-    /// Measures every cache in the background, at most once every 60 seconds.
+    /// Refreshes free space, scans once, and measures caches at most once every 60 seconds.
     func panelOpened() {
         refreshDisk()
         // The first scan runs once; later openings reuse it unless the base folder changed.
         if !scanning, nodeModules == nil || scannedBase != baseFolderURL.path { rescan() }
         if let last = lastMeasured, Date().timeIntervalSince(last) < measureInterval { return }
+        measureCaches()
+    }
+
+    /// Reads everything again now: free space, caches, Docker status and images, node_modules and worktrees.
+    /// Ignores the 60-second throttle of `panelOpened`; running cleans and deletes are left alone.
+    func rescanAll() {
+        refreshDisk()
+        rescan()
+        measureCaches()
+    }
+
+    /// True while any scan or cache measure started by `panelOpened` or `rescanAll` is running.
+    var refreshing: Bool {
+        if scanning || scanningWorktrees { return true }
+        return cacheRows.values.contains { if case .measuring = $0 { return true } else { return false } }
+    }
+
+    /// Measures every cache and reloads Docker status and images, in the background.
+    private func measureCaches() {
         lastMeasured = Date()
         let runner = self.runner
         let home = self.home

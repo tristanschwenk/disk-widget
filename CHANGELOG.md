@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - Update check: Disk Widget looks for a newer release on GitHub once a day and when you click Check for updates in Settings, then shows a Download row in the panel and one notification.
+- Rescan button at the bottom of the panel: reads free space, caches, Docker images, node_modules and worktrees again at once.
 
 ## [1.3.0] - 2026-12-21
 

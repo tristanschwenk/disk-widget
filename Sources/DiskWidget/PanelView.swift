@@ -44,6 +44,15 @@ struct PanelView: View {
                 }
                 .help("Settings")
                 .accessibilityLabel("Settings")
+                Button {
+                    model.rescanAll()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .disabled(model.refreshing)
+                .help("Rescan everything")
+                .accessibilityLabel("Rescan everything")
+                if model.refreshing { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
             }
