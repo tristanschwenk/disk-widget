@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
 ### Added
 
 - Update check: Disk Widget looks for a newer release on GitHub once a day and when you click Check for updates in Settings, then shows a Download row in the panel and one notification.
@@ -56,7 +58,8 @@ First release.
 - Settings window: base folder, warning and critical thresholds, refresh interval, node_modules threshold, Open at login.
 - Universal app (Apple silicon and Intel), macOS 14 or later.
 
-[Unreleased]: https://github.com/tristanschwenk/disk-widget/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/tristanschwenk/disk-widget/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/tristanschwenk/disk-widget/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/tristanschwenk/disk-widget/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/tristanschwenk/disk-widget/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/tristanschwenk/disk-widget/compare/v1.0.0...v1.1.0
